@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.opengl.GLSurfaceView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,26 +73,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
 import com.example.data.model.CarCatalog
 import com.example.data.model.CarSpec
 import com.example.data.model.GarageCar
 import com.example.data.model.RimStyle
 import com.example.data.model.TrackCatalog
+import com.example.data.model.TrackSpec
 import com.example.data.model.UserProfile
 import com.example.game.GraphicsQualityPreset
 import com.example.game.GraphicsSettingsState
 import com.example.game.ShowroomCameraPreset
 import com.example.game.TimeOfDayPreset
+import com.example.game.TrackWorld
 import com.example.game.gl.Egl3TextureView
 import com.example.game.gl.ShowroomRenderer
 import com.example.ui.theme.CarbonBorder
@@ -219,9 +230,12 @@ fun GarageScreen(
             }
         }
 
-        // Street Race Map Selector + Quick Sprint / Street Circuit Launch
+        // Street Race Map Selector + Visual Map Preview + Quick Sprint / Street Circuit Launch
         item {
+            val selectedTrack = TrackCatalog.byId(selectedTrackId)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TrackMapPreviewCard(track = selectedTrack)
+
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(TrackCatalog.tracks) { track ->
                         val isSelected = selectedTrackId == track.id
@@ -389,10 +403,66 @@ fun GarageScreen(
             }
         }
 
-        // Car Selector Carousel
+        // Car Selector Carousel + Garage Lineup Photo Banner
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(CarCatalog.cars) { spec ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(106.dp)
+                        .border(1.dp, CarbonBorder, RoundedCornerShape(16.dp))
+                        .testTag("car_lineup_photo_card")
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_car_lineup_1797265172042),
+                            contentDescription = "Apex Neon garage hypercar lineup photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            ObsidianAsphalt.copy(alpha = 0.88f),
+                                            ObsidianAsphalt.copy(alpha = 0.35f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(horizontal = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "6 HYPERCAR CHASSIS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ElectricCyan
+                            )
+                            Text(
+                                text = "Midnight Fleet Lineup",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TitaniumWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Tap any chassis below to inspect 3D PBR body",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(CarCatalog.cars) { spec ->
                     val owned = ownedCars.any { it.carId == spec.id }
                     val selected = inspectedCarId == spec.id
                     Surface(
@@ -409,14 +479,15 @@ fun GarageScreen(
                             .clickable { inspectedCarId = spec.id }
                             .testTag("car_card_${spec.id}")
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(spec.tier.label, style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                            Text(spec.name, style = MaterialTheme.typography.titleMedium, color = TitaniumWhite, maxLines = 1)
-                            Text(
-                                text = if (owned) "OWNED" else "${spec.unlockCost} CR",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (owned) NeonEmerald else ChampionshipGold
-                            )
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(spec.tier.label, style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                                Text(spec.name, style = MaterialTheme.typography.titleMedium, color = TitaniumWhite, maxLines = 1)
+                                Text(
+                                    text = if (owned) "OWNED" else "${spec.unlockCost} CR",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (owned) NeonEmerald else ChampionshipGold
+                                )
+                            }
                         }
                     }
                 }
@@ -918,6 +989,150 @@ private fun ShowroomGLView(
                     ),
                     modifier = Modifier.testTag("showroom_cam_${preset.name.lowercase()}")
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackMapPreviewCard(track: TrackSpec) {
+    val world = remember(track.id) { TrackWorld(track.id) }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(148.dp)
+            .border(1.dp, ElectricCyan.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            .testTag("track_map_preview_card")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = R.drawable.img_track_map_1797265171619),
+                contentDescription = "${track.name} street race map photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                ObsidianAsphalt.copy(alpha = 0.90f),
+                                ObsidianAsphalt.copy(alpha = 0.58f),
+                                ObsidianAsphalt.copy(alpha = 0.72f)
+                            )
+                        )
+                    )
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Surface(
+                        color = if (track.isSprint) HyperMagenta.copy(alpha = 0.25f) else ElectricCyan.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = if (track.isSprint) "POINT-TO-POINT SPRINT" else "STREET CIRCUIT • ${track.laps} LAPS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (track.isSprint) HyperMagenta else ElectricCyan,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = track.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TitaniumWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = track.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TitaniumWhite.copy(alpha = 0.82f),
+                        maxLines = 2
+                    )
+                    Text(
+                        text = track.lengthLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ChampionshipGold
+                    )
+                }
+
+                // Live Route Minimap Blueprint Overlay
+                Box(
+                    modifier = Modifier
+                        .size(108.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ObsidianAsphalt.copy(alpha = 0.78f))
+                        .border(1.dp, ElectricCyan.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(10.dp)
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val pts = world.splinePoints
+                        if (pts.size >= 2) {
+                            val minX = pts.minOf { it.x }
+                            val maxX = pts.maxOf { it.x }
+                            val minZ = pts.minOf { it.z }
+                            val maxZ = pts.maxOf { it.z }
+                            val spanX = (maxX - minX).coerceAtLeast(1f)
+                            val spanZ = (maxZ - minZ).coerceAtLeast(1f)
+                            val scale = minOf(size.width / spanX, size.height / spanZ) * 0.88f
+                            val offX = (size.width - spanX * scale) * 0.5f - minX * scale
+                            val offY = (size.height - spanZ * scale) * 0.5f - minZ * scale
+
+                            val routePath = Path().apply {
+                                pts.forEachIndexed { idx, p ->
+                                    val px = p.x * scale + offX
+                                    val py = p.z * scale + offY
+                                    if (idx == 0) moveTo(px, py) else lineTo(px, py)
+                                }
+                                if (world.isClosedLoop) close()
+                            }
+                            drawPath(
+                                path = routePath,
+                                color = ElectricCyan.copy(alpha = 0.35f),
+                                style = Stroke(width = 8f, cap = StrokeCap.Round)
+                            )
+                            drawPath(
+                                path = routePath,
+                                color = ElectricCyan,
+                                style = Stroke(width = 3.5f, cap = StrokeCap.Round)
+                            )
+
+                            // Highlight subway underpass tunnel segments in magenta
+                            for (i in 0 until pts.size - 1) {
+                                if (world.tunnelMask[i]) {
+                                    val a = pts[i]
+                                    val b = pts[i + 1]
+                                    drawLine(
+                                        color = HyperMagenta,
+                                        start = Offset(a.x * scale + offX, a.z * scale + offY),
+                                        end = Offset(b.x * scale + offX, b.z * scale + offY),
+                                        strokeWidth = 4.5f,
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                            }
+
+                            // Start / Finish Marker
+                            val start = pts.first()
+                            drawCircle(
+                                color = ChampionshipGold,
+                                radius = 5.5f,
+                                center = Offset(start.x * scale + offX, start.z * scale + offY)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -1,6 +1,6 @@
 # Apex Neon — 3D Street Racing for Android
 
-[![Android APK Release](https://img.shields.io/badge/Download-Android%20APK-00F0FF?style=for-the-badge&logo=android&logoColor=0A0D16)](https://github.com/<your-username>/<your-repo>/releases/latest/download/apex-neon-android.apk)
+[![Android APK Release](https://img.shields.io/badge/Download-Android%20APK-00F0FF?style=for-the-badge&logo=android&logoColor=0A0D16)](releases/apex-neon-android.apk?raw=true)
 ![Android Min SDK](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-00E676?style=for-the-badge)
 ![OpenGL ES 3.0](https://img.shields.io/badge/OpenGL%20ES-3.0%20PBR-FF2A85?style=for-the-badge)
 ![Kotlin Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-FFB800?style=for-the-badge)
@@ -9,15 +9,27 @@
 
 ---
 
+## 📸 Game Photos: Cars & Street Map
+
+### Midnight Hypercar Fleet & 3D Garage
+![Apex Neon Car Lineup](docs/images/car_lineup.jpg)
+
+![Apex Neon Hero Hypercar](docs/images/car_hero.jpg)
+
+### Street Circuits & Subway Underpass Map
+![Apex Neon Street Race Map](docs/images/street_map_overview.jpg)
+
+---
+
 ## 📲 Download & Install (Android APK)
 
 > **Direct APK Install Link:**
-> **[Download `apex-neon-android.apk` (Latest GitHub Release)](https://github.com/<your-username>/<your-repo>/releases/latest/download/apex-neon-android.apk)**
+> **[Download `apex-neon-android.apk`](releases/apex-neon-android.apk?raw=true)**
 
-*Setup note: After pushing this repository to GitHub, replace `<your-username>/<your-repo>` in the links above with your GitHub username and repository name (for example, `alex/apex-neon`). The included [GitHub Actions release workflow](.github/workflows/release-apk.yml) automatically builds and publishes `apex-neon-android.apk` to GitHub Releases on every push to `main`/`master` or `v*` tag.*
+*Also rebuilt automatically by the [GitHub Actions release workflow](.github/workflows/release-apk.yml) under the repository's **Releases** tab on every push to `main`/`master` or `v*` tag.*
 
 ### How to Install on Your Android Device
-1. Open the **[Direct APK Download Link](https://github.com/<your-username>/<your-repo>/releases/latest/download/apex-neon-android.apk)** (or go to the **Releases** page of this repository) on your Android phone or tablet (Android 7.0+ with OpenGL ES 3.0 support).
+1. Open the **[Direct APK Download Link](releases/apex-neon-android.apk?raw=true)** on your Android phone or tablet (Android 7.0+ with OpenGL ES 3.0 support).
 2. Download **`apex-neon-android.apk`**.
 3. Open the downloaded `.apk` file from your browser or **Files** app.
 4. If prompted, tap **Settings** and allow **Install unknown apps** for your browser/file manager.
