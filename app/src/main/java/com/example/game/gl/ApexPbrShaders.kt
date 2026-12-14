@@ -191,7 +191,7 @@ uniform float uIndicatorSignal;
 uniform float uNitroIntensity;
 uniform float uShadowEnabled;
 uniform float uEnvQuality;
-uniform float uAlphaMode; // 0=opaque, 1=contact AO shadow decal, 2=underglow neon decal, 3=tire skidmark
+uniform float uAlphaMode; // 0=opaque, 1=contact AO shadow, 2=underglow neon, 3=tire skidmark, 4=soft radial puff, 5=volumetric flame jet
 
 const float PI = 3.14159265;
 
@@ -260,10 +260,30 @@ void main() {
     float ao = vMatAttr.y;
     float emRole = vMatAttr.z;
 
-    // Special ground decals: Contact AO Shadow, Neon Underglow & Drift Skidmarks
+    // Special ground & volumetric FX decals
     if (uAlphaMode > 0.5) {
+        if (uAlphaMode > 4.5) {
+            // 5: Volumetric Afterburner Flame Jet & Mach Shock Ring (additive fade along plume vUv.y)
+            float axialFade = smoothstep(0.0, 0.08, vUv.y) * pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.35);
+            float corePulse = 0.85 + 0.15 * sin(uTime * 54.0 + vUv.y * 18.0);
+            float shockDiamond = 0.65 + 0.45 * pow(max(sin(vUv.y * 22.0 - uTime * 36.0), 0.0), 3.0);
+            float alpha = clamp(axialFade * clamp(uNitroIntensity, 0.2, 1.0), 0.0, 0.95);
+            vec3 hdrFlame = uPaintColor * corePulse * shockDiamond * (1.4 + 1.8 * (1.0 - vUv.y));
+            fragColor = vec4(hdrFlame * alpha, alpha);
+            return;
+        }
+        if (uAlphaMode > 3.5) {
+            // 4: Soft Radial Smoke / Plasma Puff Billboard (zero box edges!)
+            vec2 c = (vUv - 0.5) * 2.0;
+            float r2 = dot(c, c);
+            if (r2 >= 1.0) discard;
+            float falloff = pow(1.0 - r2, 2.2);
+            float alpha = falloff * clamp(uNitroIntensity, 0.05, 0.95);
+            fragColor = vec4(uPaintColor, alpha);
+            return;
+        }
         if (uAlphaMode > 2.5) {
-            // Rubber tire skidmark streak
+            // 3: Rubber tire skidmark streak
             float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);
             float alpha = smoothstep(0.0, 0.45, edge) * clamp(uNitroIntensity, 0.05, 0.72);
             fragColor = vec4(0.018, 0.02, 0.026, alpha);
@@ -273,12 +293,12 @@ void main() {
         float distEdge = max(abs(centered.x), abs(centered.y));
         float radial = length(centered * vec2(1.05, 0.92));
         if (uAlphaMode < 1.5) {
-            // Soft car footprint contact shadow
+            // 1: Soft car footprint contact shadow
             float mask = smoothstep(1.05, 0.28, radial) * smoothstep(1.05, 0.55, distEdge);
             fragColor = vec4(0.01, 0.012, 0.02, mask * 0.82);
             return;
         } else {
-            // Soft neon underglow halo around outer perimeter
+            // 2: Soft neon underglow halo around outer perimeter
             float halo = smoothstep(1.05, 0.45, radial) * smoothstep(0.15, 0.65, radial);
             fragColor = vec4(uPaintColor * 1.8, halo * 0.52);
             return;
@@ -339,25 +359,25 @@ void main() {
         metallic = 0.02;
         roughness = 0.86;
     } else if (matId < 6.5) {
-        // 6: Wet / Textured Asphalt Road
+        // 6: Wet / Textured Asphalt Road with Dynamic Rain Puddles & Street Reflections
         vec4 aTex = texture(uAsphaltTex, vec2(vUv.x * 2.5, vUv.y));
         vec3 aNorm = texture(uAsphaltNormalTex, vec2(vUv.x * 2.5, vUv.y)).xyz * 2.0 - 1.0;
-        float puddle = smoothstep(0.45, 0.88, aTex.a * uRoadWetness);
-        N = normalize(TBN * mix(aNorm, vec3(0.0, 0.0, 1.0), puddle * 0.85));
-        albedo = aTex.rgb * mix(1.0, 0.58, puddle);
-        metallic = 0.02;
-        roughness = mix(0.76, 0.07, puddle);
-        clearCoat = puddle * 0.85;
-        clearCoatRoughness = 0.04;
+        float puddle = smoothstep(0.38, 0.84, aTex.a * uRoadWetness);
+        N = normalize(TBN * mix(aNorm, vec3(0.0, 0.0, 1.0), puddle * 0.90));
+        albedo = aTex.rgb * mix(1.0, 0.52, puddle);
+        metallic = 0.04;
+        roughness = mix(0.72, 0.045, puddle);
+        clearCoat = puddle * 0.95;
+        clearCoatRoughness = 0.028;
     } else if (matId < 7.5) {
         // 7: Architectural Skyscraper Glass & Mullions
         vec4 bTex = texture(uBuildingTex, vUv);
         albedo = bTex.rgb;
         float windowMask = bTex.a;
-        metallic = mix(0.10, 0.35, windowMask > 0.05 ? 1.0 : 0.0);
-        roughness = (windowMask > 0.05) ? 0.08 : 0.72;
-        clearCoat = (windowMask > 0.05) ? 0.8 : 0.0;
-        emissiveAmt = windowMask * uCityGlowIntensity * 1.45;
+        metallic = mix(0.12, 0.42, windowMask > 0.05 ? 1.0 : 0.0);
+        roughness = (windowMask > 0.05) ? 0.06 : 0.68;
+        clearCoat = (windowMask > 0.05) ? 0.90 : 0.0;
+        emissiveAmt = windowMask * uCityGlowIntensity * 1.65;
         emissiveCol = bTex.rgb;
     } else if (matId < 8.5) {
         // 8: Animated Coastal Ocean Water
@@ -387,7 +407,7 @@ void main() {
     if (emRole > 0.01) {
         if (emRole < 1.2) {
             emissiveAmt = emRole * (0.85 + 0.55 * uCityGlowIntensity);
-            emissiveCol = albedo;
+            emissiveCol = mix(albedo, uPaintColor, uUsePaintOverride);
         } else if (emRole < 2.2) {
             // Brake lights flare intensely on braking/drifting
             emissiveAmt = 0.45 + uBrakeIntensity * 3.8;

@@ -46,7 +46,7 @@
 - **Up Arrow (`▲ ACCEL`)**: Hold to accelerate in Manual mode; release to coast with engine braking. (In TouchDrive mode, throttle engages automatically unless Brake is held.)
 - **Down Arrow (`▼ BRAKE` / `DRIFT`)**: Decelerate when driving straight, or tap/hold while steering at speed to initiate a drift and recharge Nitro.
 - **Nitro (`NITRO` / `SHOCK`)**: Tap to ignite blue Nitro boost; double-tap or activate at full bar (`≥ 92%`) to unleash **Purple Shockwave**.
-- **Top HUD Controls**: Toggle **TouchDrive (`MANUAL` / `TD ON`)**, cycle **4 Camera Angles** (`Chase`, `Far Chase`, `Hood`, `Cinematic`), or switch **Graphics Quality** & **Time of Day** mid-race.
+- **Top HUD Controls**: Toggle **TouchDrive (`MANUAL` / `TD ON`)**, cycle **4 Camera Angles** (`Chase`, `Far Chase`, `Hood`, `Cinematic`), or switch **Graphics Quality** & **Time of Day** mid-race (automatically condensed into an expandable top-left corner pill menu when rotated to landscape).
 
 ### Hardware Keyboard / Emulator Keys
 | Action | Key Bindings |
@@ -64,24 +64,24 @@
 | Track Name | Format | Highlights |
 | :--- | :--- | :--- |
 | **Neon Alley Circuit** | Circuit (2 Laps • 2.8 km) | Monthly Tournament track with storefront canyons, illuminated zebra crosswalks, traffic gantries & subway bore |
-| **Subway Underpass Sprint** | Point-to-Point (2.4 km) | High-speed metro tunnel corridors with overhead LED strips, portal arches & tight alley hairpins |
-| **Midnight Expressway** | Circuit (2 Laps • 3.1 km) | Wide wet-asphalt expressway with sign gantries, storefronts & sweeping drift corners |
-| **Shinjuku Alley Dash** | Point-to-Point (2.2 km) | Narrow backstreet neon corridor featuring dual subway tunnels & vertical blade signs |
+| **Subway Underpass Sprint** | Point-to-Point (2.4 km) | High-speed metro tunnel corridors with overhead LED strips, jet exhaust fans, portal arches & tight alley hairpins |
+| **Midnight Expressway** | Circuit (2 Laps • 3.1 km) | Wide wet-asphalt expressway with highway cantilever boards, wet puddle reflections & sweeping apex-curb corners |
+| **Shinjuku Alley Dash** | Point-to-Point (2.2 km) | Narrow backstreet neon corridor featuring dual subway tunnels, cat's-eye studs & vertical blade signs |
 
 ---
 
 ## 🏎️ 6 Distinct Cars & 3D Garage Showroom
 
-Each unlockable car uses its own bespoke 3D body silhouette, canopy, aero kit, headlight/taillight signature, and exhaust cluster:
+Each unlockable car uses its own bespoke 3D marquee-inspired body silhouette, canopy, aero kit, headlight/taillight signature, and exhaust cluster with volumetric afterburner flame jets:
 
 | Car Model | Tier | Base Top Speed | Unlock Cost | Signature 3D Design |
 | :--- | :--- | :--- | :--- | :--- |
-| **Apex Volt RS** | Street | 278 km/h | Starter (Free) | Compact street coupe, twin front intakes, ducktail lip, dual round exhausts |
-| **Valkyrie GT-R** | GT Class | 315 km/h | 3,500 CR | Muscular widebody flares, tall twin-pylon GT carbon wing, quad-ring taillights |
-| **Spectre Neon X** | GT Class | 338 km/h | 7,500 CR | Razor-low cyberpunk wedge, stepped rear fastback louvers, full-width front/rear lightbars |
-| **Phantom M9 Evo** | Prototype | 368 km/h | 14,000 CR | Le Mans endurance aero pods, bubble cockpit, dorsal shark-fin stabilizer & LMP wing |
-| **Aether V12 Hyper** | Hypercar | 398 km/h | 24,000 CR | Cab-forward exotic with flying buttresses & exposed gold/crimson V12 intake bay |
-| **Zenith Hyperion** | Hypercar | 425 km/h | 40,000 CR | Flagship hypercar with roof snorkel scoop, bi-plane split rear wing & tri-center exhaust |
+| **BMW M4 CSL GT** | Street | 286 km/h | Starter (Free) | Vertical kidney grille, M-tri-stripe accents, power-dome hood, ducktail & staggered quad exhausts |
+| **AMG GT Black Series** | GT Class | 322 km/h | 3,500 CR | Long hood, Panamericana vertical-slat grille, dual-tier carbon GT wing & quad exhausts |
+| **Ferrari SF90 XX** | GT Class | 348 km/h | 7,500 CR | F1 nose bridge, flying aero buttresses, crimson V8 engine bay, quad square taillights & twin high center pipes |
+| **Lamborghini Revuelto** | Prototype | 374 km/h | 14,000 CR | Razor origami wedge, Y-signature DRL/taillights, hex V12 louvers & high twin center exhausts |
+| **Porsche 911 GT3 RS** | Hypercar | 398 km/h | 24,000 CR | Raised front fender barrels, round PDLS headlamps, swan-neck wing & full-width crimson lightbar |
+| **Apex Hyperion Jesko** | Hypercar | 430 km/h | 40,000 CR | Flagship hypercar with roof snorkel intake, dihedral boomerang wing & central megaphone exhaust |
 
 ### Garage Customization & Physics Tuning
 - **Live 3D Orbit Showroom**: Drag to orbit 360° around your car or snap to **Hero 3/4**, **Side**, **Rear**, and **Front** camera angles.

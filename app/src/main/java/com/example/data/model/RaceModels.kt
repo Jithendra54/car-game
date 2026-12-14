@@ -21,6 +21,8 @@ enum class RimStyle(val label: String) {
     TITAN_SPLIT("Titan Split-5")
 }
 
+data class ExhaustPort(val x: Float, val y: Float, val zOffsetFromTail: Float = 0.08f)
+
 data class CarSpec(
     val id: String,
     val name: String,
@@ -36,112 +38,140 @@ data class CarSpec(
     val bodyLength: Float = 4.5f,
     val bodyWidth: Float = 2.0f,
     val noseSlant: Float = 0.65f,
-    val wingHeight: Float = 0.42f
+    val wingHeight: Float = 0.42f,
+    val exhaustPorts: List<ExhaustPort> = listOf(ExhaustPort(-0.32f, 0.30f), ExhaustPort(0.32f, 0.30f))
 )
 
 object CarCatalog {
     val cars: List<CarSpec> = listOf(
         CarSpec(
             id = "apex_volt",
-            name = "Apex Volt RS",
-            manufacturer = "Apex Motors",
+            name = "BMW M4 CSL GT",
+            manufacturer = "Bavaria Motorsport",
             tier = CarTier.STREET,
             unlockCost = 0L,
-            baseSpeedKmh = 278f,
-            baseAccel = 0.72f,
-            baseHandling = 0.78f,
-            baseNitro = 0.74f,
+            baseSpeedKmh = 286f,
+            baseAccel = 0.74f,
+            baseHandling = 0.80f,
+            baseNitro = 0.75f,
             defaultPaintHex = "#00F0FF",
             defaultUnderglowHex = "#00F0FF",
-            bodyLength = 4.35f,
-            bodyWidth = 1.95f,
-            noseSlant = 0.58f,
-            wingHeight = 0.30f
+            bodyLength = 4.52f,
+            bodyWidth = 1.98f,
+            noseSlant = 0.54f,
+            wingHeight = 0.24f,
+            exhaustPorts = listOf(
+                ExhaustPort(-0.46f, 0.27f),
+                ExhaustPort(-0.33f, 0.27f),
+                ExhaustPort(0.33f, 0.27f),
+                ExhaustPort(0.46f, 0.27f)
+            )
         ),
         CarSpec(
             id = "valkyrie_gt",
-            name = "Valkyrie GT-R",
-            manufacturer = "Nordik Corsa",
+            name = "AMG GT Black Series",
+            manufacturer = "Affalterbach AMG",
             tier = CarTier.GT,
             unlockCost = 3500L,
-            baseSpeedKmh = 315f,
-            baseAccel = 0.80f,
-            baseHandling = 0.82f,
-            baseNitro = 0.79f,
-            defaultPaintHex = "#FF2A85",
-            defaultUnderglowHex = "#FF2A85",
-            bodyLength = 4.55f,
-            bodyWidth = 2.02f,
-            noseSlant = 0.64f,
-            wingHeight = 0.40f
+            baseSpeedKmh = 322f,
+            baseAccel = 0.82f,
+            baseHandling = 0.84f,
+            baseNitro = 0.80f,
+            defaultPaintHex = "#F4F7FF",
+            defaultUnderglowHex = "#00E676",
+            bodyLength = 4.62f,
+            bodyWidth = 2.04f,
+            noseSlant = 0.60f,
+            wingHeight = 0.44f,
+            exhaustPorts = listOf(
+                ExhaustPort(-0.48f, 0.28f),
+                ExhaustPort(-0.34f, 0.28f),
+                ExhaustPort(0.34f, 0.28f),
+                ExhaustPort(0.48f, 0.28f)
+            )
         ),
         CarSpec(
             id = "spectre_neon",
-            name = "Spectre Neon X",
-            manufacturer = "Kurogane Works",
+            name = "Ferrari SF90 XX",
+            manufacturer = "Maranello Scuderia",
             tier = CarTier.GT,
             unlockCost = 7500L,
-            baseSpeedKmh = 338f,
-            baseAccel = 0.85f,
-            baseHandling = 0.86f,
-            baseNitro = 0.84f,
-            defaultPaintHex = "#7C4DFF",
-            defaultUnderglowHex = "#00F0FF",
-            bodyLength = 4.62f,
-            bodyWidth = 2.05f,
-            noseSlant = 0.70f,
-            wingHeight = 0.46f
+            baseSpeedKmh = 348f,
+            baseAccel = 0.88f,
+            baseHandling = 0.88f,
+            baseNitro = 0.86f,
+            defaultPaintHex = "#FF3B5C",
+            defaultUnderglowHex = "#FF2A85",
+            bodyLength = 4.66f,
+            bodyWidth = 2.06f,
+            noseSlant = 0.76f,
+            wingHeight = 0.42f,
+            exhaustPorts = listOf(
+                ExhaustPort(-0.18f, 0.44f),
+                ExhaustPort(0.18f, 0.44f)
+            )
         ),
         CarSpec(
             id = "phantom_m9",
-            name = "Phantom M9 Evo",
-            manufacturer = "Veloce Tech",
+            name = "Lamborghini Revuelto",
+            manufacturer = "Sant'Agata Automobili",
             tier = CarTier.PROTOTYPE,
             unlockCost = 14000L,
-            baseSpeedKmh = 368f,
-            baseAccel = 0.90f,
-            baseHandling = 0.89f,
-            baseNitro = 0.88f,
-            defaultPaintHex = "#00E676",
-            defaultUnderglowHex = "#00E676",
-            bodyLength = 4.72f,
-            bodyWidth = 2.10f,
-            noseSlant = 0.75f,
-            wingHeight = 0.52f
+            baseSpeedKmh = 374f,
+            baseAccel = 0.92f,
+            baseHandling = 0.90f,
+            baseNitro = 0.90f,
+            defaultPaintHex = "#FFB800",
+            defaultUnderglowHex = "#FFB800",
+            bodyLength = 4.78f,
+            bodyWidth = 2.12f,
+            noseSlant = 0.84f,
+            wingHeight = 0.36f,
+            exhaustPorts = listOf(
+                ExhaustPort(-0.19f, 0.56f),
+                ExhaustPort(0.19f, 0.56f)
+            )
         ),
         CarSpec(
             id = "aether_v12",
-            name = "Aether V12 Hyper",
-            manufacturer = "Aether Atelier",
+            name = "Porsche 911 GT3 RS",
+            manufacturer = "Stuttgart Weissach",
             tier = CarTier.HYPER,
             unlockCost = 24000L,
             baseSpeedKmh = 398f,
             baseAccel = 0.95f,
-            baseHandling = 0.93f,
-            baseNitro = 0.92f,
-            defaultPaintHex = "#FFB800",
-            defaultUnderglowHex = "#FFB800",
-            bodyLength = 4.80f,
-            bodyWidth = 2.14f,
-            noseSlant = 0.80f,
-            wingHeight = 0.56f
+            baseHandling = 0.95f,
+            baseNitro = 0.93f,
+            defaultPaintHex = "#00E676",
+            defaultUnderglowHex = "#00F0FF",
+            bodyLength = 4.58f,
+            bodyWidth = 2.06f,
+            noseSlant = 0.72f,
+            wingHeight = 0.56f,
+            exhaustPorts = listOf(
+                ExhaustPort(-0.14f, 0.29f),
+                ExhaustPort(0.14f, 0.29f)
+            )
         ),
         CarSpec(
             id = "zenith_hyperion",
-            name = "Zenith Hyperion",
+            name = "Apex Hyperion Jesko",
             manufacturer = "Apex Skunkworks",
             tier = CarTier.HYPER,
             unlockCost = 40000L,
-            baseSpeedKmh = 425f,
+            baseSpeedKmh = 430f,
             baseAccel = 1.00f,
-            baseHandling = 0.97f,
+            baseHandling = 0.98f,
             baseNitro = 0.98f,
-            defaultPaintHex = "#F4F7FF",
+            defaultPaintHex = "#7C4DFF",
             defaultUnderglowHex = "#00F0FF",
             bodyLength = 4.86f,
             bodyWidth = 2.16f,
-            noseSlant = 0.84f,
-            wingHeight = 0.60f
+            noseSlant = 0.86f,
+            wingHeight = 0.62f,
+            exhaustPorts = listOf(
+                ExhaustPort(0.0f, 0.36f)
+            )
         )
     )
 
@@ -328,7 +358,7 @@ data class TournamentEntry(
     val monthKey: String = "",
     val racerName: String = "",
     val carId: String = "apex_volt",
-    val carName: String = "Apex Volt RS",
+    val carName: String = "BMW M4 CSL GT",
     val carPr: Long = 1000L,
     val bestTimeMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,

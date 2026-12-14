@@ -87,8 +87,10 @@ class NeonRaceRenderer(
     private lateinit var contactShadowMesh: PbrGpuMesh
     private lateinit var underglowMesh: PbrGpuMesh
     private lateinit var nitroConeMesh: PbrGpuMesh
+    private lateinit var machRingMesh: PbrGpuMesh
+    private lateinit var softParticleMesh: PbrGpuMesh
+    private lateinit var sparkStreakMesh: PbrGpuMesh
     private lateinit var skidQuadMesh: PbrGpuMesh
-    private lateinit var unitBoxMesh: PbrGpuMesh
 
     // Pre-allocated matrices & math buffers (zero GC allocations in onDrawFrame)
     private val projMatrix = FloatArray(16)
@@ -158,8 +160,10 @@ class NeonRaceRenderer(
         contactShadowMesh = HighPolyCarBuilder.buildContactShadowMesh(pSpec.bodyWidth, pSpec.bodyLength)
         underglowMesh = HighPolyCarBuilder.buildUnderglowPlaneMesh(pSpec.bodyWidth, pSpec.bodyLength)
         nitroConeMesh = HighPolyCarBuilder.buildNitroConeMesh()
+        machRingMesh = HighPolyCarBuilder.buildMachShockRingMesh()
+        softParticleMesh = HighPolyCarBuilder.buildSoftParticleQuadMesh()
+        sparkStreakMesh = HighPolyCarBuilder.buildSparkStreakMesh()
         skidQuadMesh = HighPolyCarBuilder.buildSkidQuadMesh()
-        unitBoxMesh = HighPolyCarBuilder.buildUnitBoxMesh()
 
         camX = physics.posX - sin(physics.yaw) * 7.8f
         camZ = physics.posZ + cos(physics.yaw) * 7.8f
@@ -496,17 +500,30 @@ class NeonRaceRenderer(
         envMesh.draw()
         roadMesh.draw()
 
-        // Draw Spinning Nitro Pickups
+        // Draw Spinning Nitro Crystal Pickups
         for (pad in world.nitroPads) {
+            val bobY = 0.92f + sin(totalTimeSec * 3.5f + pad.id) * 0.16f
+            val spinDeg = totalTimeSec * 120f + pad.id * 30f
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, pad.x, 0.85f + sin(totalTimeSec * 3.5f + pad.id) * 0.16f, pad.z)
-            Matrix.rotateM(modelMatrix, 0, totalTimeSec * 120f + pad.id * 30f, 0f, 1f, 0f)
-            Matrix.rotateM(modelMatrix, 0, 22f, 1f, 0f, 1f)
-            Matrix.scaleM(modelMatrix, 0, 0.72f, 1.35f, 0.72f)
+            Matrix.translateM(modelMatrix, 0, pad.x, bobY, pad.z)
+            Matrix.rotateM(modelMatrix, 0, spinDeg, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
+            Matrix.scaleM(modelMatrix, 0, 9.5f, 9.5f, 1.35f)
             if (pad.isSuper) {
-                drawTintedUnitBox(1.5f, 0.22f, 0.78f)
+                drawTintedMesh(sparkStreakMesh, 1.6f, 0.24f, 0.95f)
             } else {
-                drawTintedUnitBox(0.0f, 1.35f, 1.55f)
+                drawTintedMesh(sparkStreakMesh, 0.05f, 1.35f, 1.65f)
+            }
+            // Orbiting energy ring around pickup crystal
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, pad.x, bobY, pad.z)
+            Matrix.rotateM(modelMatrix, 0, -spinDeg * 1.4f, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, 72f, 1f, 0f, 0.4f)
+            Matrix.scaleM(modelMatrix, 0, 7.2f, 7.2f, 1.2f)
+            if (pad.isSuper) {
+                drawTintedMesh(machRingMesh, 1.8f, 0.30f, 1.2f)
+            } else {
+                drawTintedMesh(machRingMesh, 0.08f, 1.4f, 1.8f)
             }
         }
 
@@ -628,53 +645,150 @@ class NeonRaceRenderer(
         GLES30.glDepthMask(true)
         GLES30.glDisable(GLES30.GL_BLEND)
 
-        // Draw 3D Exhaust Nitro Jet Cones when Nitro/Shockwave active
-        GLES30.glUniform1f(pbrProgram.uAlphaMode, 0f)
+        // Draw Volumetric Multi-Layer Afterburner Plumes & Mach Shock Rings (Additive Translucent)
         if (physics.isNitroActive && cameraMode != DriveCameraMode.HOOD) {
             val yawDeg = -Math.toDegrees((physics.yaw + physics.visualDriftSlipRad).toDouble()).toFloat()
             val rollDeg = Math.toDegrees(physics.visualRollRad.toDouble()).toFloat()
             val pitchDeg = Math.toDegrees(physics.visualPitchRad.toDouble()).toFloat()
-            val flameLen = (if (physics.isShockwave) 1.55f else 0.98f) + sin(totalTimeSec * 42f) * 0.16f
-            val flameScaleR = if (physics.isShockwave) 1.32f else 0.95f
-            val tailZ = pSpec.bodyLength * 0.5f + 0.08f
-            val nr = if (physics.isShockwave) 2.2f else 0.10f
-            val ng = if (physics.isShockwave) 0.35f else 1.55f
-            val nb = if (physics.isShockwave) 2.0f else 2.4f
+            val flameLen = (if (physics.isShockwave) 2.15f else 1.35f) + sin(totalTimeSec * 48f) * 0.18f
+            val flameScaleR = if (physics.isShockwave) 1.38f else 1.02f
+            val tailBaseZ = pSpec.bodyLength * 0.5f
 
+            val outerR = if (physics.isShockwave) 1.95f else 0.08f
+            val outerG = if (physics.isShockwave) 0.25f else 1.25f
+            val outerB = if (physics.isShockwave) 2.20f else 2.50f
+
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
+            GLES30.glDepthMask(false)
             GLES30.glDisable(GLES30.GL_CULL_FACE)
+            GLES30.glUniform1f(pbrProgram.uAlphaMode, 5f)
             GLES30.glUniform1f(pbrProgram.uUsePaintOverride, 1f)
-            GLES30.glUniform3f(pbrProgram.uPaintColor, nr, ng, nb)
-            for (ex in floatArrayOf(-0.31f, 0.31f)) {
+
+            for (port in pSpec.exhaustPorts) {
+                val portZ = tailBaseZ + port.zOffsetFromTail
+                // 1. Outer Volumetric Plasma Envelope
+                GLES30.glUniform3f(pbrProgram.uPaintColor, outerR, outerG, outerB)
+                GLES30.glUniform1f(pbrProgram.uNitroIntensity, if (physics.isShockwave) 0.95f else 0.78f)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, physics.posX, 0f, physics.posZ)
                 Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
                 Matrix.rotateM(modelMatrix, 0, rollDeg, 0f, 0f, 1f)
                 Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
-                Matrix.translateM(modelMatrix, 0, ex, 0.31f, tailZ)
+                Matrix.translateM(modelMatrix, 0, port.x, port.y, portZ)
                 Matrix.scaleM(modelMatrix, 0, flameScaleR, flameScaleR, flameLen)
                 Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                 GLES30.glUniformMatrix4fv(pbrProgram.uModelMatrix, 1, false, modelMatrix, 0)
                 GLES30.glUniformMatrix4fv(pbrProgram.uMvpMatrix, 1, false, mvpMatrix, 0)
                 nitroConeMesh.draw()
+
+                // 2. Super-Hot White-Cyan Inner Core
+                GLES30.glUniform3f(pbrProgram.uPaintColor, 2.2f, 2.4f, 2.8f)
+                GLES30.glUniform1f(pbrProgram.uNitroIntensity, 0.98f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, physics.posX, 0f, physics.posZ)
+                Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+                Matrix.rotateM(modelMatrix, 0, rollDeg, 0f, 0f, 1f)
+                Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+                Matrix.translateM(modelMatrix, 0, port.x, port.y, portZ)
+                Matrix.scaleM(modelMatrix, 0, flameScaleR * 0.56f, flameScaleR * 0.56f, flameLen * 0.62f)
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(pbrProgram.uModelMatrix, 1, false, modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(pbrProgram.uMvpMatrix, 1, false, mvpMatrix, 0)
+                nitroConeMesh.draw()
+
+                // 3. Traveling Exhaust Mach Shock Rings
+                GLES30.glUniform3f(pbrProgram.uPaintColor, outerR * 1.15f, outerG * 1.15f + 0.4f, outerB * 1.1f)
+                for (ringIdx in 0..2) {
+                    val phase = ((totalTimeSec * 4.8f + ringIdx * 0.33f) % 1.0f)
+                    val ringZ = portZ + phase * flameLen * 0.82f
+                    val ringScale = flameScaleR * (0.90f - phase * 0.48f)
+                    GLES30.glUniform1f(pbrProgram.uNitroIntensity, (1f - phase) * 0.85f)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, physics.posX, 0f, physics.posZ)
+                    Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+                    Matrix.rotateM(modelMatrix, 0, rollDeg, 0f, 0f, 1f)
+                    Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+                    Matrix.translateM(modelMatrix, 0, port.x, port.y, ringZ)
+                    Matrix.scaleM(modelMatrix, 0, ringScale, ringScale, 1f)
+                    Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                    GLES30.glUniformMatrix4fv(pbrProgram.uModelMatrix, 1, false, modelMatrix, 0)
+                    GLES30.glUniformMatrix4fv(pbrProgram.uMvpMatrix, 1, false, mvpMatrix, 0)
+                    machRingMesh.draw()
+                }
             }
+
             GLES30.glEnable(GLES30.GL_CULL_FACE)
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_BLEND)
         }
 
-        // Draw 3D Nitro Flames, Sparks & Tire Smoke Particles
+        // Draw Realistic Soft Billboards (Nitro Plasma Wisps & Drift Smoke) + Velocity Spark Streaks (ZERO cubes!)
+        val camYawDeg = Math.toDegrees(kotlin.math.atan2((camX - lookX).toDouble(), (camZ - lookZ).toDouble())).toFloat()
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glDepthMask(false)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+
+        // Pass A: Soft Alpha Drift Tire Smoke Puffs
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glUniform1f(pbrProgram.uAlphaMode, 4f)
         for (p in physics.particles) {
-            if (!p.active) continue
+            if (!p.active || p.kind != 3) continue
             val lifeFrac = (p.life / p.maxLife).coerceIn(0f, 1f)
-            val s = p.size * (0.4f + lifeFrac * 0.85f)
+            val expand = p.size * (1.8f - lifeFrac * 0.9f) * 2.1f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, p.x, p.y, p.z)
-            Matrix.scaleM(modelMatrix, 0, s, s, s)
-            when (p.kind) {
-                0 -> drawTintedUnitBox(0.0f, 1.4f * lifeFrac + 0.2f, 2.2f)
-                1 -> drawTintedUnitBox(2.2f, 0.35f, 1.6f)
-                2 -> drawTintedUnitBox(2.4f, 1.5f, 0.25f)
-                else -> drawTintedUnitBox(0.55f * lifeFrac, 0.60f * lifeFrac, 0.68f * lifeFrac)
+            Matrix.rotateM(modelMatrix, 0, camYawDeg, 0f, 1f, 0f)
+            Matrix.scaleM(modelMatrix, 0, expand, expand, expand)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES30.glUniformMatrix4fv(pbrProgram.uModelMatrix, 1, false, modelMatrix, 0)
+            GLES30.glUniformMatrix4fv(pbrProgram.uMvpMatrix, 1, false, mvpMatrix, 0)
+            GLES30.glUniform3f(pbrProgram.uPaintColor, 0.70f, 0.74f, 0.82f)
+            GLES30.glUniform1f(pbrProgram.uNitroIntensity, lifeFrac * 0.42f)
+            softParticleMesh.draw()
+        }
+
+        // Pass B: Additive Nitro Plasma Wisps (Soft Radial Glow) & Velocity-Aligned Spark Streaks
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
+        for (p in physics.particles) {
+            if (!p.active || p.kind == 3) continue
+            val lifeFrac = (p.life / p.maxLife).coerceIn(0f, 1f)
+            if (p.kind == 2) {
+                // Velocity-stretched glowing spark needle
+                GLES30.glUniform1f(pbrProgram.uAlphaMode, 0f)
+                val sparkYaw = Math.toDegrees(kotlin.math.atan2(p.vx.toDouble(), p.vz.toDouble())).toFloat()
+                val speedMag = hypot(p.vx.toDouble(), p.vz.toDouble()).toFloat().coerceAtLeast(1f)
+                val streakLen = (0.35f + speedMag * 0.045f) * lifeFrac
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, p.x, p.y, p.z)
+                Matrix.rotateM(modelMatrix, 0, sparkYaw, 0f, 1f, 0f)
+                Matrix.scaleM(modelMatrix, 0, p.size * 0.35f, p.size * 0.35f, streakLen)
+                drawTintedMesh(sparkStreakMesh, 2.8f, 1.75f * lifeFrac + 0.3f, 0.25f)
+            } else {
+                // Soft radial plasma exhaust wisp (cyan or magenta shockwave)
+                GLES30.glUniform1f(pbrProgram.uAlphaMode, 4f)
+                val wispSize = p.size * (0.85f + (1f - lifeFrac) * 1.1f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, p.x, p.y, p.z)
+                Matrix.rotateM(modelMatrix, 0, camYawDeg, 0f, 1f, 0f)
+                Matrix.scaleM(modelMatrix, 0, wispSize, wispSize, wispSize)
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(pbrProgram.uModelMatrix, 1, false, modelMatrix, 0)
+                GLES30.glUniformMatrix4fv(pbrProgram.uMvpMatrix, 1, false, mvpMatrix, 0)
+                if (p.kind == 1) {
+                    GLES30.glUniform3f(pbrProgram.uPaintColor, 2.2f, 0.32f, 2.0f)
+                } else {
+                    GLES30.glUniform3f(pbrProgram.uPaintColor, 0.12f, 1.55f, 2.5f)
+                }
+                GLES30.glUniform1f(pbrProgram.uNitroIntensity, lifeFrac * 0.58f)
+                softParticleMesh.draw()
             }
         }
+
+        GLES30.glUniform1f(pbrProgram.uAlphaMode, 0f)
+        GLES30.glEnable(GLES30.GL_CULL_FACE)
+        GLES30.glDepthMask(true)
+        GLES30.glDisable(GLES30.GL_BLEND)
     }
 
     private fun renderSkyDome(atmo: AtmosphereState, aspect: Float) {
@@ -841,13 +955,13 @@ class NeonRaceRenderer(
         underglowMesh.draw()
     }
 
-    private fun drawTintedUnitBox(r: Float, g: Float, b: Float) {
+    private fun drawTintedMesh(mesh: PbrGpuMesh, r: Float, g: Float, b: Float) {
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
         GLES30.glUniformMatrix4fv(pbrProgram.uModelMatrix, 1, false, modelMatrix, 0)
         GLES30.glUniformMatrix4fv(pbrProgram.uMvpMatrix, 1, false, mvpMatrix, 0)
         GLES30.glUniform1f(pbrProgram.uUsePaintOverride, 1f)
         GLES30.glUniform3f(pbrProgram.uPaintColor, r, g, b)
-        unitBoxMesh.draw()
+        mesh.draw()
     }
 
     private fun renderBloomPasses() {

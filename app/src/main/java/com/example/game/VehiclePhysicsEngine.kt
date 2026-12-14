@@ -458,19 +458,20 @@ class VehiclePhysicsEngine(
             }
         }
 
-        // Exhaust nitro flames
+        // Exhaust nitro plasma wisps aligned to each car's exhaust ports
         if (isNitroActive) {
             val kind = if (isShockwave) 1 else 0
-            for (side in listOf(-0.38f, 0.38f)) {
+            val tailDist = car.spec().bodyLength * 0.5f + 0.25f
+            for (port in car.spec().exhaustPorts) {
                 spawnParticle(
-                    posX - newFwdX * 2.25f + newRightX * side,
-                    0.34f,
-                    posZ - newFwdZ * 2.25f + newRightZ * side,
-                    -newFwdX * 12f + (Math.random().toFloat() - 0.5f) * 1.8f,
-                    (Math.random().toFloat() - 0.5f) * 0.8f,
-                    -newFwdZ * 12f + (Math.random().toFloat() - 0.5f) * 1.8f,
-                    0.22f,
-                    if (isShockwave) 0.72f else 0.48f,
+                    posX - newFwdX * tailDist + newRightX * port.x,
+                    port.y + (Math.random().toFloat() - 0.5f) * 0.04f,
+                    posZ - newFwdZ * tailDist + newRightZ * port.x,
+                    -newFwdX * 15f + (Math.random().toFloat() - 0.5f) * 1.4f,
+                    (Math.random().toFloat() - 0.5f) * 0.6f,
+                    -newFwdZ * 15f + (Math.random().toFloat() - 0.5f) * 1.4f,
+                    0.20f,
+                    if (isShockwave) 0.62f else 0.40f,
                     kind
                 )
             }

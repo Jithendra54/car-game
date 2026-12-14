@@ -28,14 +28,16 @@ object WorldGeometryBuilder {
             val nx = -tz
             val nz = tx
 
-            val (nx2, nz2) = if (world.isClosedLoop || i + 2 < n) {
+            val (nx2, nz2, turnCurv) = if (world.isClosedLoop || i + 2 < n) {
                 val p2 = pts[(i + 2) % n]
                 val dx2 = p2.x - p1.x
                 val dz2 = p2.z - p1.z
                 val len2 = hypot(dx2.toDouble(), dz2.toDouble()).toFloat().coerceAtLeast(0.01f)
-                Pair(-dz2 / len2, dx2 / len2)
+                val tx2 = dx2 / len2
+                val tz2 = dz2 / len2
+                Triple(-tz2, tx2, tx * tz2 - tz * tx2)
             } else {
-                Pair(nx, nz)
+                Triple(nx, nz, 0f)
             }
 
             val v0 = accDist * 0.085f
@@ -74,6 +76,34 @@ object WorldGeometryBuilder {
                 p1.x + nx2 * (curbIn - 0.18f), 0.042f, p1.z + nz2 * (curbIn - 0.18f), 0f, v1,
                 1.0f, 0.22f, 0.58f, PbrMaterials.CHROME, emissiveRole = 0.92f
             )
+
+            // Red/White Motorsport Apex Rumble Curbs on sharper bends
+            if (!world.tunnelMask[i] && kotlin.math.abs(turnCurv) > 0.012f) {
+                val apexSide = if (turnCurv > 0f) -1f else 1f
+                val isRed = (i % 2 == 0)
+                val cr = if (isRed) 0.96f else 0.95f
+                val cg = if (isRed) 0.12f else 0.95f
+                val cb = if (isRed) 0.16f else 0.96f
+                val rIn = curbIn - 0.55f
+                val rOut = curbIn - 0.16f
+                if (apexSide < 0f) {
+                    b.addQuad(
+                        p0.x - nx * rOut, 0.045f, p0.z - nz * rOut, 0f, 0f,
+                        p0.x - nx * rIn, 0.040f, p0.z - nz * rIn, 1f, 0f,
+                        p1.x - nx2 * rIn, 0.040f, p1.z - nz2 * rIn, 1f, 1f,
+                        p1.x - nx2 * rOut, 0.045f, p1.z - nz2 * rOut, 0f, 1f,
+                        cr, cg, cb, PbrMaterials.CALIPER_OR_MARKING
+                    )
+                } else {
+                    b.addQuad(
+                        p0.x + nx * rIn, 0.040f, p0.z + nz * rIn, 0f, 0f,
+                        p0.x + nx * rOut, 0.045f, p0.z + nz * rOut, 1f, 0f,
+                        p1.x + nx2 * rOut, 0.045f, p1.z + nz2 * rOut, 1f, 1f,
+                        p1.x + nx2 * rIn, 0.040f, p1.z + nz2 * rIn, 0f, 1f,
+                        cr, cg, cb, PbrMaterials.CALIPER_OR_MARKING
+                    )
+                }
+            }
 
             // Curb bevel (road -> sidewalk height, +Y CCW)
             b.addQuad(
@@ -129,25 +159,31 @@ object WorldGeometryBuilder {
             if (i % 2 == 0) {
                 b.addBox(p0.x - nx * (barrierTop + 0.14f), 0.50f, p0.z - nz * (barrierTop + 0.14f), 0.22f, 0.94f, 0.22f, 0.26f, 0.30f, 0.36f, PbrMaterials.CHROME, aoBottom = 0.45f)
                 b.addBox(p0.x + nx * (barrierTop + 0.14f), 0.50f, p0.z + nz * (barrierTop + 0.14f), 0.22f, 0.94f, 0.22f, 0.26f, 0.30f, 0.36f, PbrMaterials.CHROME, aoBottom = 0.45f)
-            }
-            if (i % 2 == 0) {
+
+                val isSharpTurn = kotlin.math.abs(turnCurv) > 0.015f
+                val leftR = if (isSharpTurn) 1.0f else 0.05f
+                val leftG = if (isSharpTurn) 0.72f else 0.90f
+                val leftB = if (isSharpTurn) 0.10f else 1.0f
                 b.addQuad(
                     p0.x - nx * (barrierTop - 0.04f), 0.52f, p0.z - nz * (barrierTop - 0.04f), 0f, 0f,
                     p1.x - nx2 * (barrierTop - 0.04f), 0.52f, p1.z - nz2 * (barrierTop - 0.04f), 1f, 0f,
                     p1.x - nx2 * (barrierTop - 0.04f), 0.62f, p1.z - nz2 * (barrierTop - 0.04f), 1f, 1f,
                     p0.x - nx * (barrierTop - 0.04f), 0.62f, p0.z - nz * (barrierTop - 0.04f), 0f, 1f,
-                    0.05f, 0.90f, 1.0f, PbrMaterials.CHROME, emissiveRole = 0.88f
+                    leftR, leftG, leftB, PbrMaterials.CHROME, emissiveRole = 0.92f
                 )
                 b.addQuad(
                     p1.x + nx2 * (barrierTop - 0.04f), 0.52f, p1.z + nz2 * (barrierTop - 0.04f), 0f, 0f,
                     p0.x + nx * (barrierTop - 0.04f), 0.52f, p0.z + nz * (barrierTop - 0.04f), 1f, 0f,
                     p0.x + nx * (barrierTop - 0.04f), 0.62f, p0.z + nz * (barrierTop - 0.04f), 1f, 1f,
                     p1.x + nx2 * (barrierTop - 0.04f), 0.62f, p1.z + nz2 * (barrierTop - 0.04f), 0f, 1f,
-                    1.0f, 0.24f, 0.50f, PbrMaterials.CHROME, emissiveRole = 0.88f
+                    if (isSharpTurn) 1.0f else 1.0f,
+                    if (isSharpTurn) 0.72f else 0.24f,
+                    if (isSharpTurn) 0.10f else 0.50f,
+                    PbrMaterials.CHROME, emissiveRole = 0.92f
                 )
             }
 
-            // 3. Enclosed Subway Underpass Tunnel Roof, Concrete Walls, Structural Ribs & Ceiling Lights
+            // 3. Enclosed Subway Underpass Tunnel Roof, Concrete Walls, Structural Ribs, Fans & Ceiling Lights
             if (world.tunnelMask[i]) {
                 val wallX = barrierTop + 0.15f
                 val wallH = 6.2f
@@ -210,7 +246,7 @@ object WorldGeometryBuilder {
                     )
                 }
 
-                // Tunnel Wall Safety Accent Rail (inward-facing) + Steel Ceiling Ribs
+                // Tunnel Wall Safety Accent Rail + Glowing Metro Directional Wall Lightboxes + Ceiling Jet Fans
                 if (i % 2 == 0) {
                     b.addQuad(
                         p0.x - nx * (wallX - 0.06f), 2.15f, p0.z - nz * (wallX - 0.06f), 0f, 0f,
@@ -227,8 +263,22 @@ object WorldGeometryBuilder {
                         1.0f, 0.62f, 0.10f, PbrMaterials.CHROME, emissiveRole = 0.88f
                     )
                 }
+                if (i % 5 == 1) {
+                    // Illuminated Metro Station Wall Lightbox Panels
+                    b.addBox(p0.x - nx * (wallX - 0.12f), 3.65f, p0.z - nz * (wallX - 0.12f), 0.14f, 0.95f, 2.2f, 0.06f, 0.86f, 1.0f, PbrMaterials.CHROME, emissiveRole = 0.88f)
+                    b.addBox(p0.x + nx * (wallX - 0.12f), 3.65f, p0.z + nz * (wallX - 0.12f), 0.14f, 0.95f, 2.2f, 1.0f, 0.30f, 0.62f, PbrMaterials.CHROME, emissiveRole = 0.88f)
+                }
                 if (i % 3 == 0) {
                     b.addBox(p0.x, wallH - 0.22f, p0.z, wallX * 1.95f, 0.36f, 0.45f, 0.12f, 0.14f, 0.18f, PbrMaterials.CHROME)
+                }
+                if (i % 6 == 2) {
+                    // Twin Suspended Tunnel Jet Ventilation Turbines
+                    for (fanSide in floatArrayOf(-2.6f, 2.6f)) {
+                        val fx = p0.x + nx * fanSide
+                        val fz = p0.z + nz * fanSide
+                        b.addBox(fx, wallH - 0.58f, fz, 1.15f, 0.72f, 1.85f, 0.18f, 0.21f, 0.26f, PbrMaterials.CHROME)
+                        b.addBox(fx, wallH - 0.58f, fz, 1.20f, 0.16f, 0.22f, 0.0f, 0.92f, 1.0f, PbrMaterials.CHROME, emissiveRole = 0.85f)
+                    }
                 }
 
                 // Tunnel Entrance / Exit Glowing Portal Arch Frame
@@ -240,7 +290,7 @@ object WorldGeometryBuilder {
                 }
             }
 
-            // 4. Multi-Lane Markings, Amber Double Center Divider & Intersection Zebra Crosswalks (+Y CCW)
+            // 4. Multi-Lane Markings, Amber Double Center Divider, 3D Cat's-Eye Studs & Crosswalks (+Y CCW)
             val edgeIn = hw - 0.56f
             val edgeOut = hw - 0.34f
             b.addQuad(
@@ -271,7 +321,7 @@ object WorldGeometryBuilder {
                 )
             }
 
-            // Crisp White Dashed Multi-Lane Separators (+Y CCW)
+            // Crisp White Dashed Multi-Lane Separators + 3D Emissive Cat's-Eye Studs
             if (i % 2 == 0) {
                 for (laneSign in floatArrayOf(-1f, 1f)) {
                     val laneCenter = laneSign * hw * 0.50f
@@ -282,6 +332,15 @@ object WorldGeometryBuilder {
                         p1.x + nx2 * (laneCenter - 0.10f), 0.038f, p1.z + nz2 * (laneCenter - 0.10f), 0f, 1f,
                         0.92f, 0.94f, 0.98f, PbrMaterials.CALIPER_OR_MARKING
                     )
+                    if (!world.intersectionMask[i]) {
+                        b.addBox(p0.x + nx * laneCenter, 0.044f, p0.z + nz * laneCenter, 0.18f, 0.035f, 0.18f, 0.14f, 0.16f, 0.20f, PbrMaterials.CHROME)
+                        b.addBox(p0.x + nx * laneCenter, 0.056f, p0.z + nz * laneCenter, 0.11f, 0.025f, 0.11f, 0.78f, 0.96f, 1.0f, PbrMaterials.CHROME, emissiveRole = 0.92f)
+                    }
+                }
+                if (!world.intersectionMask[i]) {
+                    // Amber center cat's-eye road reflector stud
+                    b.addBox(p0.x, 0.044f, p0.z, 0.18f, 0.035f, 0.18f, 0.14f, 0.16f, 0.20f, PbrMaterials.CHROME)
+                    b.addBox(p0.x, 0.056f, p0.z, 0.11f, 0.025f, 0.11f, 1.0f, 0.72f, 0.12f, PbrMaterials.CHROME, emissiveRole = 0.95f)
                 }
             }
 
@@ -336,7 +395,7 @@ object WorldGeometryBuilder {
             0.08f, 0.09f, 0.11f, PbrMaterials.INTERIOR, aoBottom = 0.8f, aoTop = 0.8f
         )
 
-        // Detailed Multi-Tiered Street-Canyon Buildings with Storefronts, Awnings & Vertical Neon Blade Signs
+        // Detailed Multi-Tiered Street-Canyon Buildings with Recessed Lobbies, Awnings, Rooftop Signs & Blade Signs
         for ((idx, box) in world.buildings.withIndex()) {
             val w = box.width
             val d = box.depth
@@ -362,7 +421,7 @@ object WorldGeometryBuilder {
                 0.12f, 0.13f, 0.16f, PbrMaterials.CHROME
             )
 
-            // Street-Level Illuminated Storefront Windows & Vertical Projecting Neon Blade Signs
+            // Street-Level Illuminated Storefront Windows, Recessed Lobby Portals & Neon Blade Signs
             if (box.hasStorefront) {
                 val storeGlowR = if (idx % 3 == 0) 0.15f else if (idx % 3 == 1) 1.0f else 1.0f
                 val storeGlowG = if (idx % 3 == 0) 0.92f else if (idx % 3 == 1) 0.78f else 0.26f
@@ -371,13 +430,21 @@ object WorldGeometryBuilder {
                     box.x, 1.95f, box.z,
                     w * 1.075f, 2.4f, d * 1.075f,
                     storeGlowR, storeGlowG, storeGlowB, PbrMaterials.CHROME,
-                    emissiveRole = 0.72f
+                    emissiveRole = 0.78f
                 )
-                // Dark Steel Sidewalk Awning Canopy
+                // Recessed Smoked-Glass Lobby Mullion Pillars
+                b.addBox(box.x, 1.95f, box.z, w * 1.095f, 2.55f, d * 0.24f, 0.06f, 0.08f, 0.12f, PbrMaterials.GLASS)
+                b.addBox(box.x, 1.95f, box.z, w * 0.24f, 2.55f, d * 1.095f, 0.06f, 0.08f, 0.12f, PbrMaterials.GLASS)
+                // Dark Steel Sidewalk Awning Canopy + Subtle LED Under-Edge Trim
                 b.addBox(
                     box.x, 3.55f, box.z,
                     w * 1.18f, 0.22f, d * 1.18f,
                     0.12f, 0.13f, 0.16f, PbrMaterials.INTERIOR
+                )
+                b.addBox(
+                    box.x, 3.43f, box.z,
+                    w * 1.19f, 0.07f, d * 1.19f,
+                    ar, ag, ab, PbrMaterials.CHROME, emissiveRole = 0.75f
                 )
                 // Vertical Projecting Neon Alley Blade Signs on Street-Facing Corners
                 val signOffX = if (idx % 2 == 0) w * 0.62f else -w * 0.62f
@@ -388,7 +455,7 @@ object WorldGeometryBuilder {
                 b.addBox(box.x + signOffX, signBaseY, box.z + signOffZ, 0.42f, signH * 0.86f, 1.05f, ar, ag, ab, PbrMaterials.CHROME, emissiveRole = 0.92f)
             }
 
-            // Main Glass Curtain-Wall Tower (samples detailed 256x256 buildingAtlasTex)
+            // Main Glass Curtain-Wall Tower (samples detailed 384x384 buildingAtlasTex)
             b.addBox(
                 box.x, h * 0.44f + 4.4f, box.z,
                 w, h * 0.86f, d,
@@ -409,12 +476,17 @@ object WorldGeometryBuilder {
                 )
             }
 
-            // Rooftop HVAC Units, Spire Antenna & Aviation Beacon
+            // Rooftop HVAC Units, Illuminated Skyline Signboards, Spire Antenna & Aviation Beacon
             val topY = if (h > 42f) h * 1.06f else h * 0.90f
             b.addBox(box.x, topY + 0.35f, box.z, w * 0.64f, 0.5f, d * 0.64f, 0.18f, 0.20f, 0.24f, PbrMaterials.CHROME)
             b.addBox(box.x - w * 0.18f, topY + 1.0f, box.z + d * 0.14f, 2.2f, 1.1f, 1.8f, 0.22f, 0.24f, 0.28f, PbrMaterials.CHROME)
             if (idx % 2 == 0) {
-                b.addBox(box.x, topY + 0.75f, box.z, w * 0.52f, 0.28f, d * 0.52f, ar, ag, ab, PbrMaterials.CHROME, emissiveRole = 0.85f)
+                b.addBox(box.x, topY + 0.75f, box.z, w * 0.52f, 0.28f, d * 0.52f, ar, ag, ab, PbrMaterials.CHROME, emissiveRole = 0.88f)
+            }
+            if (idx % 3 == 0) {
+                // Rooftop Illuminated Billboard Frame
+                b.addBox(box.x, topY + 2.35f, box.z, w * 0.56f, 2.2f, 0.28f, 0.12f, 0.14f, 0.18f, PbrMaterials.CHROME)
+                b.addBox(box.x, topY + 2.35f, box.z, w * 0.48f, 1.55f, 0.36f, ar, ag, ab, PbrMaterials.CHROME, emissiveRole = 0.92f)
             }
             if (idx % 4 == 0) {
                 b.addCylinderY(box.x, topY + 0.6f, topY + 6.5f, box.z, 0.14f, 0.04f, 5, 0.35f, 0.38f, 0.42f, PbrMaterials.CHROME)
@@ -422,7 +494,7 @@ object WorldGeometryBuilder {
             }
         }
 
-        // Roadside Streetlamps, Traffic Signal Gantries & Urban Trees (skip inside enclosed subway tunnels)
+        // Roadside Streetlamps + Volumetric Halos, Cantilever Highway Signs, Traffic Gantries & Urban Trees
         val pts = world.splinePoints
         val step = (5 * propDensityStep).coerceAtLeast(4)
         for (i in 0 until pts.size - 1) {
@@ -434,7 +506,7 @@ object WorldGeometryBuilder {
             val nx = -dz / len
             val nz = dx / len
 
-            // Traffic Signal Gantry at Street Intersections
+            // Traffic Signal Gantry + Illuminated Pedestrian Safety Bollards at Intersections
             if (world.intersectionMask[i]) {
                 val mastDist = world.roadHalfWidth + 1.4f
                 val mx = p0.x + nx * mastDist
@@ -454,19 +526,48 @@ object WorldGeometryBuilder {
                     b.addBox(sx, 6.52f, sz, 0.24f, 0.22f, 0.40f, 1.0f, 0.14f, 0.10f, PbrMaterials.CHROME, emissiveRole = if (isGreen) 0.1f else 0.95f)
                     b.addBox(sx, 5.98f, sz, 0.24f, 0.22f, 0.40f, 0.10f, 1.0f, 0.45f, PbrMaterials.CHROME, emissiveRole = if (isGreen) 0.95f else 0.1f)
                 }
+
+                // Illuminated Sidewalk Corner Safety Bollards
+                for (bSide in floatArrayOf(-1f, 1f)) {
+                    val bx = p0.x + nx * (world.roadHalfWidth + 0.95f) * bSide
+                    val bz = p0.z + nz * (world.roadHalfWidth + 0.95f) * bSide
+                    b.addCylinderY(bx, 0.22f, 1.05f, bz, 0.12f, 0.11f, 6, 0.22f, 0.25f, 0.30f, PbrMaterials.CHROME)
+                    b.addCylinderY(bx, 0.92f, 1.02f, bz, 0.125f, 0.125f, 6, 0.05f, 0.92f, 1.0f, PbrMaterials.CHROME, emissiveRole = 0.90f)
+                }
             }
 
-            if (world.tunnelMask[i] || i % step != 0) continue
+            if (world.tunnelMask[i]) continue
+
+            // Cantilever Highway Overhead Route Board every 28 segments
+            if (i > 6 && i % 28 == 12) {
+                val signMastDist = world.roadHalfWidth + 1.65f
+                val smx = p0.x - nx * signMastDist
+                val smz = p0.z - nz * signMastDist
+                b.addCylinderY(smx, 0f, 7.8f, smz, 0.22f, 0.16f, 6, 0.28f, 0.32f, 0.36f, PbrMaterials.CHROME)
+                val boardCx = smx + nx * 3.8f
+                val boardCz = smz + nz * 3.8f
+                b.addBox(boardCx, 7.45f, boardCz, 6.4f, 0.26f, 0.26f, 0.28f, 0.32f, 0.36f, PbrMaterials.CHROME)
+                b.addBox(boardCx + nx * 1.4f, 7.15f, boardCz + nz * 1.4f, 4.2f, 1.45f, 0.22f, 0.04f, 0.30f, 0.22f, PbrMaterials.CHROME)
+                b.addBox(boardCx + nx * 1.4f, 7.52f, boardCz + nz * 1.4f, 3.6f, 0.18f, 0.28f, 0.05f, 0.94f, 1.0f, PbrMaterials.CHROME, emissiveRole = 0.88f)
+                b.addBox(boardCx + nx * 1.4f, 6.82f, boardCz + nz * 1.4f, 3.6f, 0.16f, 0.28f, 1.0f, 0.78f, 0.16f, PbrMaterials.CHROME, emissiveRole = 0.82f)
+            }
+
+            if (i % step != 0) continue
 
             val sideSign = if ((i / step) % 2 == 0) -1f else 1f
             val poleDist = world.roadHalfWidth + 1.55f
             val px = p0.x + nx * poleDist * sideSign
             val pz = p0.z + nz * poleDist * sideSign
 
-            // Sleek Streetlight Pole + Warm LED Luminaire Head
+            // Sleek Streetlight Pole + Warm LED Luminaire + Downward Light-Halo Skirt & Wet Pool
             b.addCylinderY(px, 0f, 7.6f, pz, 0.12f, 0.08f, 6, 0.32f, 0.35f, 0.40f, PbrMaterials.CHROME, aoBottom = 0.5f)
             b.addBox(px - nx * sideSign * 0.9f, 7.5f, pz - nz * sideSign * 0.9f, 1.9f, 0.16f, 0.32f, 0.28f, 0.30f, 0.35f, PbrMaterials.CHROME)
-            b.addBox(px - nx * sideSign * 1.4f, 7.38f, pz - nz * sideSign * 1.4f, 0.85f, 0.08f, 0.24f, 1.0f, 0.92f, 0.78f, PbrMaterials.CHROME, emissiveRole = 0.95f)
+            val lampX = px - nx * sideSign * 1.4f
+            val lampZ = pz - nz * sideSign * 1.4f
+            b.addBox(lampX, 7.38f, lampZ, 0.95f, 0.09f, 0.28f, 1.0f, 0.93f, 0.78f, PbrMaterials.CHROME, emissiveRole = 0.98f)
+            // Soft downward luminaire glow skirt + reflected warm sidewalk light pool disc
+            b.addCylinderY(lampX, 7.05f, 7.36f, lampZ, 0.58f, 0.24f, 8, 1.0f, 0.86f, 0.62f, PbrMaterials.CHROME, emissiveRole = 0.36f)
+            b.addCylinderY(px, 0.222f, 0.232f, pz, 1.25f, 1.25f, 10, 0.95f, 0.80f, 0.52f, PbrMaterials.CHROME, emissiveRole = 0.28f)
 
             // Sidewalk Urban Planter & Tree on opposite side
             val treeDist = world.roadHalfWidth + 2.5f
@@ -505,11 +606,16 @@ object WorldGeometryBuilder {
         val mainG = if (isFinish) 0.22f else 0.92f
         val mainB = if (isFinish) 0.62f else 1.0f
 
-        b.addBox(cx - archRightX * span, 4.6f, cz - archRightZ * span, 0.95f, 9.2f, 0.95f, 0.28f, 0.30f, 0.35f, PbrMaterials.CHROME, aoBottom = 0.45f)
-        b.addBox(cx + archRightX * span, 4.6f, cz + archRightZ * span, 0.95f, 9.2f, 0.95f, 0.28f, 0.30f, 0.35f, PbrMaterials.CHROME, aoBottom = 0.45f)
-        b.addBox(cx, 8.9f, cz, span * 2.1f, 1.15f, 1.25f, 0.18f, 0.20f, 0.24f, PbrMaterials.CARBON)
-        b.addBox(cx, 8.9f, cz - 0.64f, span * 1.9f, 0.32f, 0.08f, mainR, mainG, mainB, PbrMaterials.CHROME, emissiveRole = 0.95f)
-        b.addBox(cx, 8.9f, cz + 0.64f, span * 1.9f, 0.32f, 0.08f, 1.0f, 0.72f, 0.0f, PbrMaterials.CHROME, emissiveRole = 0.95f)
+        b.addBox(cx - archRightX * span, 4.6f, cz - archRightZ * span, 1.05f, 9.2f, 1.05f, 0.28f, 0.30f, 0.35f, PbrMaterials.CHROME, aoBottom = 0.45f)
+        b.addBox(cx + archRightX * span, 4.6f, cz + archRightZ * span, 1.05f, 9.2f, 1.05f, 0.28f, 0.30f, 0.35f, PbrMaterials.CHROME, aoBottom = 0.45f)
+        // Overhead Steel Box Truss + Neon Race Banner + LED Spotlights
+        b.addBox(cx, 8.9f, cz, span * 2.15f, 1.25f, 1.35f, 0.16f, 0.18f, 0.22f, PbrMaterials.CARBON)
+        b.addBox(cx, 8.9f, cz - 0.70f, span * 1.92f, 0.36f, 0.09f, mainR, mainG, mainB, PbrMaterials.CHROME, emissiveRole = 0.95f)
+        b.addBox(cx, 8.9f, cz + 0.70f, span * 1.92f, 0.36f, 0.09f, 1.0f, 0.72f, 0.0f, PbrMaterials.CHROME, emissiveRole = 0.95f)
+        b.addBox(cx, 9.7f, cz, span * 1.55f, 0.42f, 0.36f, mainR, mainG, mainB, PbrMaterials.CHROME, emissiveRole = 0.85f)
+        for (spot in floatArrayOf(-span * 0.55f, 0f, span * 0.55f)) {
+            b.addBox(cx + archRightX * spot, 8.18f, cz + archRightZ * spot, 0.55f, 0.14f, 0.45f, 0.95f, 0.97f, 1.0f, PbrMaterials.CHROME, emissiveRole = 0.98f)
+        }
     }
 
     fun buildShowroomFloorMesh(): PbrGpuMesh {
