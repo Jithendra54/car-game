@@ -1,0 +1,408 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHex(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidMonthKey(val) {
+      return val is string && val.size() == 7 && val.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bootstrapped Host / Admin privilege (strictly requires verified Google email)
+    function isHost() {
+      return isSignedIn() &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email == 'jvienu549584@gmail.com' &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true;
+    }
+
+    // Check if uid is in the verified Top-3 podium summary for monthKey
+    function isTop3Vip(monthKey, uid) {
+      let topPath = /databases/$(database)/documents/tournaments/$(monthKey)/summary/top3;
+      return exists(topPath) && (
+        get(topPath).data.top1Uid == uid ||
+        get(topPath).data.top2Uid == uid ||
+        get(topPath).data.top3Uid == uid
+      );
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.racerName is string && data.racerName.size() >= 2 && data.racerName.size() <= 28 &&
+             data.credits is int && data.credits >= 0 && data.credits <= 10000000 &&
+             data.totalWins is int && data.totalWins >= 0 && data.totalWins <= 100000 &&
+             data.totalRaces is int && data.totalRaces >= 0 && data.totalRaces <= 100000 &&
+             data.selectedCarId is string && data.selectedCarId.size() >= 1 && data.selectedCarId.size() <= 40 &&
+             data.touchDriveDefault is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGarageCar(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.carId is string && data.carId.size() >= 1 && data.carId.size() <= 40 &&
+             data.speedLevel is int && data.speedLevel >= 1 && data.speedLevel <= 5 &&
+             data.accelLevel is int && data.accelLevel >= 1 && data.accelLevel <= 5 &&
+             data.handlingLevel is int && data.handlingLevel >= 1 && data.handlingLevel <= 5 &&
+             data.nitroLevel is int && data.nitroLevel >= 1 && data.nitroLevel <= 5 &&
+             data.gearRatio is number && data.gearRatio >= 0.0 && data.gearRatio <= 1.0 &&
+             data.suspensionStiffness is number && data.suspensionStiffness >= 0.0 && data.suspensionStiffness <= 1.0 &&
+             data.driftBias is number && data.driftBias >= 0.0 && data.driftBias <= 1.0 &&
+             data.downforce is number && data.downforce >= 0.0 && data.downforce <= 1.0 &&
+             isValidHex(data.paintHex) &&
+             isValidHex(data.underglowHex) &&
+             data.rimStyle is string && data.rimStyle.size() >= 2 && data.rimStyle.size() <= 32 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMultiplayerRace(data) {
+      return data.hostId is string && isValidId(data.hostId) &&
+             data.hostName is string && data.hostName.size() >= 2 && data.hostName.size() <= 28 &&
+             data.roomName is string && data.roomName.size() >= 2 && data.roomName.size() <= 40 &&
+             data.trackId in ['coastal_neon', 'skyline_loop', 'harbor_sprint'] &&
+             data.status in ['waiting', 'countdown', 'racing', 'finished'] &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 6 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 6 &&
+             data.memberUids[0] is string &&
+             (!('winnerId' in data) || (data.winnerId is string && data.winnerId.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRaceTelemetry(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.raceId is string && isValidId(data.raceId) &&
+             data.racerName is string && data.racerName.size() >= 2 && data.racerName.size() <= 28 &&
+             data.carId is string && data.carId.size() >= 1 && data.carId.size() <= 40 &&
+             isValidHex(data.paintHex) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 6 &&
+             data.memberUids[0] is string &&
+             data.posX is number && data.posX >= -20000.0 && data.posX <= 20000.0 &&
+             data.posZ is number && data.posZ >= -20000.0 && data.posZ <= 20000.0 &&
+             data.yaw is number && data.yaw >= -100.0 && data.yaw <= 100.0 &&
+             data.speedKmh is number && data.speedKmh >= -200.0 && data.speedKmh <= 650.0 &&
+             data.lap is int && data.lap >= 1 && data.lap <= 20 &&
+             data.progress is number && data.progress >= 0.0 && data.progress <= 1.0 &&
+             data.finishedMs is int && data.finishedMs >= 0 && data.finishedMs <= 3600000 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTournamentEntry(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             isValidMonthKey(data.monthKey) &&
+             data.racerName is string && data.racerName.size() >= 2 && data.racerName.size() <= 28 &&
+             data.carId is string && data.carId.size() >= 1 && data.carId.size() <= 40 &&
+             data.carName is string && data.carName.size() >= 2 && data.carName.size() <= 40 &&
+             data.carPr is int && data.carPr >= 100 && data.carPr <= 9999 &&
+             data.bestTimeMs is int && data.bestTimeMs >= 15000 && data.bestTimeMs <= 600000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTop3Slot(monthKey, uid, timeMs) {
+      let entryPath = /databases/$(database)/documents/tournaments/$(monthKey)/entries/$(uid);
+      return uid is string && (
+        (uid == '' && timeMs == 0) ||
+        (isValidId(uid) && timeMs is int && timeMs >= 15000 && timeMs <= 600000 &&
+          getAfter(entryPath).data.bestTimeMs == timeMs)
+      );
+    }
+
+    function isValidTournamentTop3(monthKey, data) {
+      return isValidMonthKey(data.monthKey) && data.monthKey == monthKey &&
+             data.top1Name is string && data.top1Name.size() <= 28 &&
+             data.top2Name is string && data.top2Name.size() <= 28 &&
+             data.top3Name is string && data.top3Name.size() <= 28 &&
+             data.top1TimeMs is int && data.top2TimeMs is int && data.top3TimeMs is int &&
+             isValidTop3Slot(monthKey, data.top1Uid, data.top1TimeMs) &&
+             isValidTop3Slot(monthKey, data.top2Uid, data.top2TimeMs) &&
+             isValidTop3Slot(monthKey, data.top3Uid, data.top3TimeMs) &&
+             (data.top2Uid == '' || (data.top1Uid != '' && data.top1Uid != data.top2Uid && data.top1TimeMs <= data.top2TimeMs)) &&
+             (data.top3Uid == '' || (data.top2Uid != '' && data.top1Uid != data.top3Uid && data.top2Uid != data.top3Uid && data.top2TimeMs <= data.top3TimeMs)) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVipThread(data) {
+      return data.playerId is string && isValidId(data.playerId) &&
+             data.playerName is string && data.playerName.size() >= 2 && data.playerName.size() <= 28 &&
+             isValidMonthKey(data.monthKey) &&
+             data.rank is int && data.rank >= 1 && data.rank <= 3 &&
+             data.lastMessage is string && data.lastMessage.size() >= 1 && data.lastMessage.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVipDirectMessage(data) {
+      return data.playerId is string && isValidId(data.playerId) &&
+             data.senderId is string && isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 28 &&
+             data.senderRole in ['vip', 'host'] &&
+             isValidMonthKey(data.monthKey) &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidVipLoungeMessage(data) {
+      return isValidMonthKey(data.monthKey) &&
+             data.senderId is string && isValidId(data.senderId) &&
+             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 28 &&
+             data.senderRole in ['vip', 'host'] &&
+             data.vipRank is int && data.vipRank >= 0 && data.vipRank <= 3 &&
+             data.vipUids is list && data.vipUids.size() <= 3 &&
+             (data.vipUids.size() == 0 || data.vipUids[0] is string) &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profile & Garage (Strictly Owner-Only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'racerName', 'credits', 'totalWins', 'totalRaces', 'selectedCarId', 'touchDriveDefault', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'racerName', 'credits', 'totalWins', 'totalRaces', 'selectedCarId', 'touchDriveDefault', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['racerName', 'credits', 'totalWins', 'totalRaces', 'selectedCarId', 'touchDriveDefault', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /garage/{carId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(carId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(carId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().carId == carId &&
+                         incoming().keys().hasAll(['userId', 'carId', 'speedLevel', 'accelLevel', 'handlingLevel', 'nitroLevel', 'gearRatio', 'suspensionStiffness', 'driftBias', 'downforce', 'paintHex', 'underglowHex', 'rimStyle', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'carId', 'speedLevel', 'accelLevel', 'handlingLevel', 'nitroLevel', 'gearRatio', 'suspensionStiffness', 'driftBias', 'downforce', 'paintHex', 'underglowHex', 'rimStyle', 'createdAt', 'updatedAt']) &&
+                         isValidGarageCar(incoming());
+
+        allow update: if isSignedIn() && isValidId(userId) && isValidId(carId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().carId == existing().carId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidGarageCar(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['speedLevel', 'accelLevel', 'handlingLevel', 'nitroLevel', 'gearRatio', 'suspensionStiffness', 'driftBias', 'downforce', 'paintHex', 'underglowHex', 'rimStyle', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(carId) && request.auth.uid == userId;
+      }
+    }
+
+    // 2. Multiplayer Races & Telemetry
+    match /races/{raceId} {
+      allow get: if isSignedIn() && isValidId(raceId) &&
+                    (existing().status == 'waiting' || request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() &&
+                     (existing().status == 'waiting' || request.auth.uid in existing().memberUids);
+
+      allow create: if isSignedIn() && isValidId(raceId) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'waiting' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().keys().hasAll(['hostId', 'hostName', 'roomName', 'trackId', 'status', 'maxPlayers', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['hostId', 'hostName', 'roomName', 'trackId', 'status', 'maxPlayers', 'memberUids', 'winnerId', 'createdAt', 'updatedAt']) &&
+                       isValidMultiplayerRace(incoming());
+
+      allow update: if isSignedIn() && isValidId(raceId) &&
+                       isValidMultiplayerRace(incoming()) &&
+                       existing().status != 'finished' &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Join waiting room
+                         (existing().status == 'waiting' &&
+                          !(request.auth.uid in existing().memberUids) &&
+                          existing().memberUids.size() < existing().maxPlayers &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+                         // Action: Leave room
+                         (request.auth.uid in existing().memberUids &&
+                          existing().hostId != request.auth.uid &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          existing().memberUids.hasAll(incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+                         // Action: Host advances race state or sets winner
+                         (existing().hostId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerId', 'updatedAt'])) ||
+                         // Action: Racer declares finish winner when first crosses finish line
+                         (request.auth.uid in existing().memberUids &&
+                          existing().status == 'racing' &&
+                          !('winnerId' in existing()) &&
+                          incoming().winnerId == request.auth.uid &&
+                          incoming().status == 'finished' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerId', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(raceId) &&
+                       existing().hostId == request.auth.uid &&
+                       existing().status == 'waiting';
+
+      match /racers/{racerId} {
+        allow get: if isSignedIn() && isValidId(raceId) && isValidId(racerId) &&
+                      (request.auth.uid in existing().memberUids || existing().userId == request.auth.uid);
+        allow list: if isSignedIn() && isValidId(raceId) &&
+                       request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() && isValidId(raceId) && isValidId(racerId) &&
+                         request.auth.uid == racerId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().raceId == raceId &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['userId', 'raceId', 'racerName', 'carId', 'paintHex', 'memberUids', 'posX', 'posZ', 'yaw', 'speedKmh', 'lap', 'progress', 'finishedMs', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'raceId', 'racerName', 'carId', 'paintHex', 'memberUids', 'posX', 'posZ', 'yaw', 'speedKmh', 'lap', 'progress', 'finishedMs', 'updatedAt']) &&
+                         isValidRaceTelemetry(incoming()) &&
+                         exists(/databases/$(database)/documents/races/$(raceId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/races/$(raceId)).data.memberUids;
+
+        allow update: if isSignedIn() && isValidId(raceId) && isValidId(racerId) &&
+                         request.auth.uid == racerId &&
+                         incoming().userId == existing().userId &&
+                         incoming().raceId == existing().raceId &&
+                         request.auth.uid in incoming().memberUids &&
+                         isValidRaceTelemetry(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['carId', 'paintHex', 'memberUids', 'posX', 'posZ', 'yaw', 'speedKmh', 'lap', 'progress', 'finishedMs', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(raceId) && isValidId(racerId) && request.auth.uid == racerId;
+      }
+    }
+
+    // 3. Monthly Tournament Entries & Verified Top-3 Podium
+    match /tournaments/{monthKey}/entries/{userId} {
+      allow get: if isSignedIn() && isValidMonthKey(monthKey) && isValidId(userId);
+      allow list: if isSignedIn() && isValidMonthKey(monthKey) && existing().monthKey == monthKey;
+
+      allow create: if isSignedIn() && isValidMonthKey(monthKey) && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().monthKey == monthKey &&
+                       incoming().keys().hasAll(['userId', 'monthKey', 'racerName', 'carId', 'carName', 'carPr', 'bestTimeMs', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'monthKey', 'racerName', 'carId', 'carName', 'carPr', 'bestTimeMs', 'createdAt', 'updatedAt']) &&
+                       isValidTournamentEntry(incoming());
+
+      allow update: if isSignedIn() && isValidMonthKey(monthKey) && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().monthKey == existing().monthKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().bestTimeMs <= existing().bestTimeMs &&
+                       isValidTournamentEntry(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['racerName', 'carId', 'carName', 'carPr', 'bestTimeMs', 'updatedAt']);
+
+      allow delete: if isHost();
+    }
+
+    match /tournaments/{monthKey}/summary/{summaryId} {
+      allow get: if isSignedIn() && isValidMonthKey(monthKey) && summaryId == 'top3';
+      allow list: if isSignedIn() && isValidMonthKey(monthKey) && existing().monthKey == monthKey;
+
+      allow create: if isSignedIn() && isValidMonthKey(monthKey) && summaryId == 'top3' &&
+                       incoming().keys().hasAll(['monthKey', 'top1Uid', 'top1Name', 'top1TimeMs', 'top2Uid', 'top2Name', 'top2TimeMs', 'top3Uid', 'top3Name', 'top3TimeMs', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['monthKey', 'top1Uid', 'top1Name', 'top1TimeMs', 'top2Uid', 'top2Name', 'top2TimeMs', 'top3Uid', 'top3Name', 'top3TimeMs', 'updatedAt']) &&
+                       isValidTournamentTop3(monthKey, incoming()) &&
+                       (isHost() || incoming().top1Uid == request.auth.uid);
+
+      allow update: if isSignedIn() && isValidMonthKey(monthKey) && summaryId == 'top3' &&
+                       incoming().monthKey == existing().monthKey &&
+                       isValidTournamentTop3(monthKey, incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['top1Uid', 'top1Name', 'top1TimeMs', 'top2Uid', 'top2Name', 'top2TimeMs', 'top3Uid', 'top3Name', 'top3TimeMs', 'updatedAt']) && (
+                         isHost() ||
+                         (request.auth.uid == incoming().top1Uid || request.auth.uid == incoming().top2Uid || request.auth.uid == incoming().top3Uid)
+                       );
+    }
+
+    // 4. VIP Direct Messages to Host (Unlocked strictly for Top-3 Qualifiers & Host)
+    match /vipThreads/{playerId} {
+      allow get: if isValidId(playerId) && (isHost() || (isSignedIn() && request.auth.uid == playerId));
+      allow list: if isHost() || (isSignedIn() && existing().playerId == request.auth.uid);
+
+      allow create: if isValidId(playerId) && isValidVipThread(incoming()) &&
+                       incoming().playerId == playerId &&
+                       incoming().keys().hasAll(['playerId', 'playerName', 'monthKey', 'rank', 'lastMessage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['playerId', 'playerName', 'monthKey', 'rank', 'lastMessage', 'createdAt', 'updatedAt']) &&
+                       (isHost() || (isSignedIn() && request.auth.uid == playerId && isTop3Vip(incoming().monthKey, request.auth.uid)));
+
+      allow update: if isValidId(playerId) && isValidVipThread(incoming()) &&
+                       incoming().playerId == existing().playerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['playerName', 'monthKey', 'rank', 'lastMessage', 'updatedAt']) &&
+                       (isHost() || (isSignedIn() && request.auth.uid == playerId && isTop3Vip(incoming().monthKey, request.auth.uid)));
+
+      match /messages/{messageId} {
+        allow get: if isValidId(playerId) && isValidId(messageId) && (isHost() || (isSignedIn() && request.auth.uid == playerId));
+        allow list: if isValidId(playerId) && (isHost() || (isSignedIn() && request.auth.uid == playerId));
+
+        allow create: if isValidId(playerId) && isValidId(messageId) &&
+                         isValidVipDirectMessage(incoming()) &&
+                         incoming().playerId == playerId &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().keys().hasAll(['playerId', 'senderId', 'senderName', 'senderRole', 'monthKey', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['playerId', 'senderId', 'senderName', 'senderRole', 'monthKey', 'body', 'createdAt']) && (
+                           (isHost() && incoming().senderRole == 'host') ||
+                           (isSignedIn() && request.auth.uid == playerId && incoming().senderRole == 'vip' && isTop3Vip(incoming().monthKey, request.auth.uid))
+                         );
+      }
+    }
+
+    // 5. Top-3 VIP Lounge (Shared Room for Monthly Top-3 & Host)
+    match /vipLounge/{monthKey}/messages/{messageId} {
+      allow get: if isValidMonthKey(monthKey) && isValidId(messageId) &&
+                    (isHost() || (isSignedIn() && (request.auth.uid in existing().vipUids || isTop3Vip(monthKey, request.auth.uid))));
+      allow list: if isValidMonthKey(monthKey) &&
+                     (isHost() || (isSignedIn() && request.auth.uid in existing().vipUids));
+
+      allow create: if isValidMonthKey(monthKey) && isValidId(messageId) &&
+                       isValidVipLoungeMessage(incoming()) &&
+                       incoming().monthKey == monthKey &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().keys().hasAll(['monthKey', 'senderId', 'senderName', 'senderRole', 'vipRank', 'vipUids', 'body', 'createdAt']) &&
+                       incoming().keys().hasOnly(['monthKey', 'senderId', 'senderName', 'senderRole', 'vipRank', 'vipUids', 'body', 'createdAt']) && (
+                         (isHost() && incoming().senderRole == 'host' && incoming().vipRank == 0) ||
+                         (isSignedIn() && incoming().senderRole == 'vip' && incoming().vipRank >= 1 && incoming().vipRank <= 3 && isTop3Vip(monthKey, request.auth.uid))
+                       );
+    }
+  }
+}

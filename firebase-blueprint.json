@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile, currency balance, career race counters, and active car selection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "racerName": { "type": "string", "description": "Public racer callsign (2-28 chars)." },
+        "credits": { "type": "integer", "description": "In-game credits earned from races and events." },
+        "totalWins": { "type": "integer", "description": "Career race victories." },
+        "totalRaces": { "type": "integer", "description": "Career completed races." },
+        "selectedCarId": { "type": "string", "description": "Currently equipped vehicle identifier." },
+        "touchDriveDefault": { "type": "boolean", "description": "Whether TouchDrive steering assist starts enabled." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "racerName", "credits", "totalWins", "totalRaces", "selectedCarId", "touchDriveDefault", "createdAt", "updatedAt"]
+    },
+    "GarageCar": {
+      "title": "GarageCar",
+      "description": "Owned vehicle upgrade levels, physics tuning sliders, and visual customization.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "carId": { "type": "string", "description": "Catalog vehicle identifier matching document ID." },
+        "speedLevel": { "type": "integer", "description": "Top speed upgrade tier (1-5)." },
+        "accelLevel": { "type": "integer", "description": "Acceleration upgrade tier (1-5)." },
+        "handlingLevel": { "type": "integer", "description": "Handling & grip upgrade tier (1-5)." },
+        "nitroLevel": { "type": "integer", "description": "Nitro capacity & boost upgrade tier (1-5)." },
+        "gearRatio": { "type": "number", "description": "Tuning slider 0.0 (acceleration) to 1.0 (top speed)." },
+        "suspensionStiffness": { "type": "number", "description": "Tuning slider 0.0 (soft) to 1.0 (stiff track)." },
+        "driftBias": { "type": "number", "description": "Tuning slider 0.0 (grip) to 1.0 (loose drift)." },
+        "downforce": { "type": "number", "description": "Tuning slider 0.0 (low drag) to 1.0 (high cornering grip)." },
+        "paintHex": { "type": "string", "description": "Primary body paint hex color (#RRGGBB)." },
+        "underglowHex": { "type": "string", "description": "Neon underglow hex color (#RRGGBB)." },
+        "rimStyle": { "type": "string", "description": "Equipped rim preset identifier." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "carId", "speedLevel", "accelLevel", "handlingLevel", "nitroLevel", "gearRatio", "suspensionStiffness", "driftBias", "downforce", "paintHex", "underglowHex", "rimStyle", "createdAt", "updatedAt"]
+    },
+    "MultiplayerRace": {
+      "title": "MultiplayerRace",
+      "description": "Real-time multiplayer race lobby and lifecycle status.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "description": "Lobby creator Firebase Auth UID." },
+        "hostName": { "type": "string", "description": "Host racer callsign." },
+        "roomName": { "type": "string", "description": "Lobby title." },
+        "trackId": { "type": "string", "enum": ["coastal_neon", "skyline_loop", "harbor_sprint"], "description": "Track identifier." },
+        "status": { "type": "string", "enum": ["waiting", "countdown", "racing", "finished"], "description": "Current room state." },
+        "maxPlayers": { "type": "integer", "description": "Maximum lobby capacity (2-6)." },
+        "memberUids": { "type": "array", "description": "Joined racer UIDs (max 6)." },
+        "winnerId": { "type": "string", "description": "Optional winning racer UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["hostId", "hostName", "roomName", "trackId", "status", "maxPlayers", "memberUids", "createdAt", "updatedAt"]
+    },
+    "RaceTelemetry": {
+      "title": "RaceTelemetry",
+      "description": "Per-racer real-time 3D position, heading, speed, and lap progress within a multiplayer race.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Racer Firebase Auth UID matching document ID." },
+        "raceId": { "type": "string", "description": "Parent race ID." },
+        "racerName": { "type": "string", "description": "Racer callsign." },
+        "carId": { "type": "string", "description": "Equipped car ID." },
+        "paintHex": { "type": "string", "description": "Car body color hex." },
+        "memberUids": { "type": "array", "description": "Denormalized race member UIDs for rule-enforced list queries." },
+        "posX": { "type": "number", "description": "World X coordinate." },
+        "posZ": { "type": "number", "description": "World Z coordinate." },
+        "yaw": { "type": "number", "description": "Heading angle in radians." },
+        "speedKmh": { "type": "number", "description": "Current vehicle speed in km/h." },
+        "lap": { "type": "integer", "description": "Current lap number." },
+        "progress": { "type": "number", "description": "Normalized race progress 0.0..1.0." },
+        "finishedMs": { "type": "integer", "description": "Finish time in milliseconds (0 if still racing)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "raceId", "racerName", "carId", "paintHex", "memberUids", "posX", "posZ", "yaw", "speedKmh", "lap", "progress", "finishedMs", "updatedAt"]
+    },
+    "TournamentEntry": {
+      "title": "TournamentEntry",
+      "description": "Monthly tournament verified best time entry for a player.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Racer Firebase Auth UID matching document ID." },
+        "monthKey": { "type": "string", "description": "Tournament month key (YYYY-MM)." },
+        "racerName": { "type": "string", "description": "Racer callsign." },
+        "carId": { "type": "string", "description": "Car ID used for best run." },
+        "carName": { "type": "string", "description": "Display name of car used." },
+        "carPr": { "type": "integer", "description": "Performance Rating of the car used." },
+        "bestTimeMs": { "type": "integer", "description": "Best lap/circuit time in milliseconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "monthKey", "racerName", "carId", "carName", "carPr", "bestTimeMs", "createdAt", "updatedAt"]
+    },
+    "TournamentTop3": {
+      "title": "TournamentTop3",
+      "description": "Authoritative monthly Top-3 podium summary verified against tournament entries.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "description": "Tournament month key (YYYY-MM)." },
+        "top1Uid": { "type": "string", "description": "Rank #1 player UID (or empty string)." },
+        "top1Name": { "type": "string", "description": "Rank #1 player callsign." },
+        "top1TimeMs": { "type": "integer", "description": "Rank #1 best time in ms." },
+        "top2Uid": { "type": "string", "description": "Rank #2 player UID (or empty string)." },
+        "top2Name": { "type": "string", "description": "Rank #2 player callsign." },
+        "top2TimeMs": { "type": "integer", "description": "Rank #2 best time in ms." },
+        "top3Uid": { "type": "string", "description": "Rank #3 player UID (or empty string)." },
+        "top3Name": { "type": "string", "description": "Rank #3 player callsign." },
+        "top3TimeMs": { "type": "integer", "description": "Rank #3 best time in ms." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["monthKey", "top1Uid", "top1Name", "top1TimeMs", "top2Uid", "top2Name", "top2TimeMs", "top3Uid", "top3Name", "top3TimeMs", "updatedAt"]
+    },
+    "VipThread": {
+      "title": "VipThread",
+      "description": "Direct VIP message thread header between a Top-3 qualifier and the tournament host.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "description": "Top-3 player UID matching document ID." },
+        "playerName": { "type": "string", "description": "Top-3 player callsign." },
+        "monthKey": { "type": "string", "description": "Tournament month key when qualified." },
+        "rank": { "type": "integer", "description": "Tournament rank (1, 2, or 3)." },
+        "lastMessage": { "type": "string", "description": "Latest message preview." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["playerId", "playerName", "monthKey", "rank", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "VipDirectMessage": {
+      "title": "VipDirectMessage",
+      "description": "Message inside a Top-3 player's direct thread with the tournament host.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "description": "Thread owner player UID." },
+        "senderId": { "type": "string", "description": "Message author UID." },
+        "senderName": { "type": "string", "description": "Message author display name." },
+        "senderRole": { "type": "string", "enum": ["vip", "host"], "description": "Author role." },
+        "monthKey": { "type": "string", "description": "Active tournament month key." },
+        "body": { "type": "string", "description": "Message text (1-500 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["playerId", "senderId", "senderName", "senderRole", "monthKey", "body", "createdAt"]
+    },
+    "VipLoungeMessage": {
+      "title": "VipLoungeMessage",
+      "description": "Shared Top-3 VIP Lounge message visible to monthly Top-3 qualifiers and the tournament host.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "description": "Tournament month key." },
+        "senderId": { "type": "string", "description": "Message author UID." },
+        "senderName": { "type": "string", "description": "Message author display name." },
+        "senderRole": { "type": "string", "enum": ["vip", "host"], "description": "Author role." },
+        "vipRank": { "type": "integer", "description": "Author rank (0 for host, 1-3 for VIP)." },
+        "vipUids": { "type": "array", "description": "Active Top-3 UIDs authorized to read this lounge message." },
+        "body": { "type": "string", "description": "Message text (1-500 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["monthKey", "senderId", "senderName", "senderRole", "vipRank", "vipUids", "body", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profile, credits, career stats, and selected car."
+    },
+    "/users/{userId}/garage/{carId}": {
+      "schema": { "$ref": "#/entities/GarageCar" },
+      "description": "Player's unlocked vehicles with upgrade tiers, physics tuning, and visual customization."
+    },
+    "/races/{raceId}": {
+      "schema": { "$ref": "#/entities/MultiplayerRace" },
+      "description": "Real-time multiplayer race lobbies."
+    },
+    "/races/{raceId}/racers/{racerId}": {
+      "schema": { "$ref": "#/entities/RaceTelemetry" },
+      "description": "Live multiplayer racer telemetry synced during races."
+    },
+    "/tournaments/{monthKey}/entries/{userId}": {
+      "schema": { "$ref": "#/entities/TournamentEntry" },
+      "description": "Monthly tournament best run entries."
+    },
+    "/tournaments/{monthKey}/summary/{summaryId}": {
+      "schema": { "$ref": "#/entities/TournamentTop3" },
+      "description": "Monthly Top-3 podium summary gating VIP access."
+    },
+    "/vipThreads/{playerId}": {
+      "schema": { "$ref": "#/entities/VipThread" },
+      "description": "Direct VIP messaging threads between Top-3 players and the host."
+    },
+    "/vipThreads/{playerId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/VipDirectMessage" },
+      "description": "Messages in a Top-3 player's direct thread with the host."
+    },
+    "/vipLounge/{monthKey}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/VipLoungeMessage" },
+      "description": "Shared Top-3 VIP Lounge messages."
+    }
+  }
+}

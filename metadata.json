@@ -1,0 +1,6 @@
+{
+  "name": "Apex Neon",
+  "description": "3D OpenGL ES open-world and multiplayer racing game with realistic drift physics, custom tuning garage, monthly tournaments, and Top-3 VIP host chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

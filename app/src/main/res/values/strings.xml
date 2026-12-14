@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Apex Neon</string>
+    <string name="auth_subtitle">3D Open-World Physics • Multiplayer • Top-3 VIP Paddock</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="cd_hero_banner">Apex Neon hypercar speeding on neon coastal highway</string>
+    <string name="cd_vip_paddock_banner">Apex Neon exclusive Top-3 VIP Paddock lounge</string>
+    <string name="nav_garage">Garage</string>
+    <string name="nav_multiplayer">Multiplayer</string>
+    <string name="nav_tournament">Tournament</string>
+    <string name="nav_vip">VIP Chat</string>
+</resources>
