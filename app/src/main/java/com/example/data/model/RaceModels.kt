@@ -54,22 +54,22 @@ object CarCatalog {
             baseAccel = 0.74f,
             baseHandling = 0.80f,
             baseNitro = 0.75f,
-            defaultPaintHex = "#00F0FF",
-            defaultUnderglowHex = "#00F0FF",
-            bodyLength = 4.52f,
+            defaultPaintHex = "#0F6B4E",
+            defaultUnderglowHex = "#FF2A4B",
+            bodyLength = 4.54f,
             bodyWidth = 1.98f,
             noseSlant = 0.54f,
-            wingHeight = 0.24f,
+            wingHeight = 0.22f,
             exhaustPorts = listOf(
-                ExhaustPort(-0.46f, 0.27f),
-                ExhaustPort(-0.33f, 0.27f),
-                ExhaustPort(0.33f, 0.27f),
-                ExhaustPort(0.46f, 0.27f)
+                ExhaustPort(-0.46f, 0.25f),
+                ExhaustPort(-0.33f, 0.25f),
+                ExhaustPort(0.33f, 0.25f),
+                ExhaustPort(0.46f, 0.25f)
             )
         ),
         CarSpec(
             id = "valkyrie_gt",
-            name = "AMG GT Black Series",
+            name = "AMG ONE Black Series",
             manufacturer = "Affalterbach AMG",
             tier = CarTier.GT,
             unlockCost = 3500L,
@@ -77,17 +77,16 @@ object CarCatalog {
             baseAccel = 0.82f,
             baseHandling = 0.84f,
             baseNitro = 0.80f,
-            defaultPaintHex = "#F4F7FF",
-            defaultUnderglowHex = "#00E676",
-            bodyLength = 4.62f,
-            bodyWidth = 2.04f,
-            noseSlant = 0.60f,
+            defaultPaintHex = "#CBD5E1",
+            defaultUnderglowHex = "#00F0FF",
+            bodyLength = 4.66f,
+            bodyWidth = 2.06f,
+            noseSlant = 0.64f,
             wingHeight = 0.44f,
             exhaustPorts = listOf(
-                ExhaustPort(-0.48f, 0.28f),
-                ExhaustPort(-0.34f, 0.28f),
-                ExhaustPort(0.34f, 0.28f),
-                ExhaustPort(0.48f, 0.28f)
+                ExhaustPort(0.0f, 0.34f),
+                ExhaustPort(-0.18f, 0.24f),
+                ExhaustPort(0.18f, 0.24f)
             )
         ),
         CarSpec(
@@ -163,14 +162,14 @@ object CarCatalog {
             baseAccel = 1.00f,
             baseHandling = 0.98f,
             baseNitro = 0.98f,
-            defaultPaintHex = "#7C4DFF",
+            defaultPaintHex = "#FF6A00",
             defaultUnderglowHex = "#00F0FF",
             bodyLength = 4.86f,
             bodyWidth = 2.16f,
             noseSlant = 0.86f,
-            wingHeight = 0.62f,
+            wingHeight = 0.58f,
             exhaustPorts = listOf(
-                ExhaustPort(0.0f, 0.36f)
+                ExhaustPort(0.0f, 0.44f)
             )
         )
     )

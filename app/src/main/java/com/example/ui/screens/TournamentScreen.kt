@@ -4,10 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,9 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LockOpen
@@ -66,93 +71,92 @@ fun TournamentScreen(
     val top3 = (top3State as? UiState.Success)?.data
     val myVipRank = top3?.rankOf(currentUserId)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Championship Hero Banner Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CarbonPanel),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        1.5.dp,
-                        Brush.linearGradient(listOf(ChampionshipGold, HyperMagenta)),
-                        RoundedCornerShape(20.dp)
-                    )
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(color = ChampionshipGold.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp)) {
-                            Text(
-                                text = "SEASON $monthKey",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ChampionshipGold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        if (myVipRank != null) {
-                            Surface(color = NeonEmerald.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp)) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Filled.LockOpen, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(14.dp))
-                                    Text("VIP #$myVipRank UNLOCKED", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
-                                }
+    @Composable
+    fun HeroBannerCard(compact: Boolean) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.5.dp,
+                    Brush.linearGradient(listOf(ChampionshipGold, HyperMagenta)),
+                    RoundedCornerShape(20.dp)
+                )
+        ) {
+            Column(modifier = Modifier.padding(if (compact) 14.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(color = ChampionshipGold.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp)) {
+                        Text(
+                            text = "SEASON $monthKey",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ChampionshipGold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (myVipRank != null) {
+                        Surface(color = NeonEmerald.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp)) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Filled.LockOpen, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(14.dp))
+                                Text("VIP #$myVipRank UNLOCKED", style = MaterialTheme.typography.labelSmall, color = NeonEmerald)
                             }
                         }
                     }
+                }
 
-                    Text("MONTHLY APEX TOURNAMENT", style = MaterialTheme.typography.headlineLarge, color = TitaniumWhite)
-                    Text(
-                        "Circuit: Neon Alley Circuit (2 Laps). Finish in the Monthly Top 3 to unlock the VIP Lounge and direct messaging with the Tournament Host!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Text(
+                    "MONTHLY APEX TOURNAMENT",
+                    style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                    color = TitaniumWhite
+                )
+                Text(
+                    "Circuit: Neon Alley Circuit (2 Laps). Finish in the Monthly Top 3 to unlock the VIP Lounge and direct messaging with the Tournament Host!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onLaunchTournamentRace,
+                        colors = ButtonDefaults.buttonColors(containerColor = ChampionshipGold, contentColor = ObsidianAsphalt),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("start_tournament_race_button")
                     ) {
+                        Icon(Icons.Filled.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("SET TIME", fontWeight = FontWeight.Bold)
+                    }
+                    if (myVipRank != null) {
                         Button(
-                            onClick = onLaunchTournamentRace,
-                            colors = ButtonDefaults.buttonColors(containerColor = ChampionshipGold, contentColor = ObsidianAsphalt),
-                            modifier = Modifier.weight(1f).height(50.dp).testTag("start_tournament_race_button")
+                            onClick = onOpenVipPaddock,
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("open_vip_from_tournament_button")
                         ) {
-                            Icon(Icons.Filled.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.WorkspacePremium, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("SET TIME", fontWeight = FontWeight.Bold)
-                        }
-                        if (myVipRank != null) {
-                            Button(
-                                onClick = onOpenVipPaddock,
-                                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
-                                modifier = Modifier.weight(1f).height(50.dp).testTag("open_vip_from_tournament_button")
-                            ) {
-                                Icon(Icons.Filled.WorkspacePremium, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("VIP CHAT", fontWeight = FontWeight.Bold)
-                            }
+                            Text("VIP CHAT", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
+    }
 
-        // Top-3 VIP Podium Showcase
+    @Composable
+    fun Top3PodiumSection() {
         if (top3 != null && top3.top1Uid.isNotBlank()) {
-            item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("CURRENT TOP-3 VIP PODIUM", style = MaterialTheme.typography.labelLarge, color = ChampionshipGold)
-                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -163,7 +167,9 @@ fun TournamentScreen(
                 }
             }
         }
+    }
 
+    fun LazyListScope.standingsItems() {
         item {
             Text("GLOBAL STANDINGS", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
         }
@@ -273,6 +279,52 @@ fun TournamentScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth > maxHeight || maxWidth >= 600.dp
+
+        if (isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HeroBannerCard(compact = true)
+                    Top3PodiumSection()
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    standingsItems()
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item { HeroBannerCard(compact = false) }
+                if (top3 != null && top3.top1Uid.isNotBlank()) {
+                    item { Top3PodiumSection() }
+                }
+                standingsItems()
             }
         }
     }

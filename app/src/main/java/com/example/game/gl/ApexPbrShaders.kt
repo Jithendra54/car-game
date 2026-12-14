@@ -190,6 +190,7 @@ uniform float uBrakeIntensity;
 uniform float uIndicatorSignal;
 uniform float uNitroIntensity;
 uniform float uShadowEnabled;
+uniform float uShadowSamples; // 1.0 = single tap fast path, 9.0 = 3x3 PCF
 uniform float uEnvQuality;
 uniform float uAlphaMode; // 0=opaque, 1=contact AO shadow, 2=underglow neon, 3=tire skidmark, 4=soft radial puff, 5=volumetric flame jet
 
@@ -222,8 +223,13 @@ vec3 sampleEnvReflection(vec3 R, float roughness) {
 
     // Sun specular reflection lobe softened by roughness
     float sunDot = max(dot(R, normalize(uSunDir)), 0.0);
-    float specExp = mix(180.0, 8.0, roughness);
-    baseEnv += uSkySunGlow * pow(sunDot, specExp) * mix(1.8, 0.25, roughness);
+    float specExp = mix(210.0, 8.0, roughness);
+    baseEnv += uSkySunGlow * pow(sunDot, specExp) * mix(2.0, 0.25, roughness);
+
+    // Overhead automotive softbox / bridge reflection highlight strip (gives crisp curved body highlights)
+    float softboxStrip = exp(-pow((y - 0.42) * 7.5, 2.0));
+    float stripMod = 0.55 + 0.45 * smoothstep(-0.3, 0.7, cos(atan(R.z, R.x) * 2.0));
+    baseEnv += mix(uSkyHorizon, vec3(0.92, 0.96, 1.0), 0.55) * softboxStrip * stripMod * mix(0.58, 0.08, roughness);
 
     // Metropolis city light reflection band along horizon
     if (uEnvQuality > 1.5) {
@@ -231,7 +237,7 @@ vec3 sampleEnvReflection(vec3 R, float roughness) {
         float azimuth = atan(R.z, R.x);
         float towers = smoothstep(0.25, 0.85, sin(azimuth * 14.0) * 0.5 + 0.5);
         vec3 neonBand = mix(vec3(0.05, 0.75, 1.0), vec3(1.0, 0.22, 0.55), sin(azimuth * 5.0) * 0.5 + 0.5);
-        baseEnv += neonBand * cityMask * towers * uCityGlowIntensity * mix(0.65, 0.15, roughness);
+        baseEnv += neonBand * cityMask * towers * uCityGlowIntensity * mix(0.68, 0.15, roughness);
     }
     return baseEnv;
 }
@@ -244,6 +250,10 @@ float calcShadowPCF(vec3 N, vec3 L) {
         return 1.0;
     }
     float bias = max(0.0018 * (1.0 - dot(N, L)), 0.0007);
+    if (uShadowSamples < 1.5) {
+        float depth = texture(uShadowMap, projCoords.xy).r;
+        return (projCoords.z - bias > depth) ? 0.0 : 1.0;
+    }
     vec2 texelSize = 1.0 / vec2(textureSize(uShadowMap, 0));
     float shadow = 0.0;
     for (int x = -1; x <= 1; x++) {
@@ -319,29 +329,29 @@ void main() {
     vec3 emissiveCol = albedo;
 
     if (matId < 0.5) {
-        // 0: Automotive Metallic Clear-Coat Paint
+        // 0: Automotive Metallic Clear-Coat Paint (rich pigment + deep glossy dielectric topcoat)
         albedo = mix(vColor, uPaintColor, uUsePaintOverride);
-        metallic = 0.72;
-        roughness = 0.20;
+        metallic = 0.56;
+        roughness = 0.21;
         clearCoat = 1.0;
-        clearCoatRoughness = 0.035;
+        clearCoatRoughness = 0.022;
     } else if (matId < 1.5) {
-        // 1: Twill Carbon Fibre
-        vec4 cTex = texture(uCarbonTex, vUv * 3.0);
-        vec3 cNorm = texture(uCarbonNormalTex, vUv * 3.0).xyz * 2.0 - 1.0;
-        N = normalize(TBN * mix(vec3(0.0, 0.0, 1.0), cNorm, 0.65));
-        albedo = cTex.rgb * 0.45;
-        metallic = 0.15;
-        roughness = 0.26;
-        clearCoat = 0.75;
-        clearCoatRoughness = 0.06;
+        // 1: Autoclave Lacquered Twill Carbon Fibre
+        vec4 cTex = texture(uCarbonTex, vUv * 4.5);
+        vec3 cNorm = texture(uCarbonNormalTex, vUv * 4.5).xyz * 2.0 - 1.0;
+        N = normalize(TBN * mix(vec3(0.0, 0.0, 1.0), cNorm, 0.72));
+        albedo = cTex.rgb * 0.36;
+        metallic = 0.16;
+        roughness = 0.22;
+        clearCoat = 0.88;
+        clearCoatRoughness = 0.042;
     } else if (matId < 2.5) {
-        // 2: Smoked Automotive Glass
-        albedo = vec3(0.025, 0.04, 0.075);
-        metallic = 0.08;
-        roughness = 0.04;
+        // 2: Smoked Automotive Visor Glass & Glazing
+        albedo = vec3(0.012, 0.020, 0.036);
+        metallic = 0.05;
+        roughness = 0.025;
         clearCoat = 1.0;
-        clearCoatRoughness = 0.025;
+        clearCoatRoughness = 0.016;
     } else if (matId < 3.5) {
         // 3: Vulcanized Tire Rubber
         vec4 tTex = texture(uTireTex, vUv);
@@ -349,15 +359,15 @@ void main() {
         metallic = 0.0;
         roughness = tTex.a;
     } else if (matId < 4.5) {
-        // 4: Brushed Chrome / Alloy / Steel
-        metallic = 0.94;
-        roughness = 0.17;
-        clearCoat = 0.25;
-        clearCoatRoughness = 0.08;
+        // 4: Forged Alloy / Brushed Titanium / Chrome
+        metallic = 0.92;
+        roughness = mix(0.24, 0.14, clamp(dot(vColor, vec3(0.333)), 0.0, 1.0));
+        clearCoat = 0.35;
+        clearCoatRoughness = 0.06;
     } else if (matId < 5.5) {
-        // 5: Matte Interior / Concrete
+        // 5: Deep Matte Interior / Wheelhouse Liner / Mesh Cavity
         metallic = 0.02;
-        roughness = 0.86;
+        roughness = 0.90;
     } else if (matId < 6.5) {
         // 6: Wet / Textured Asphalt Road with Dynamic Rain Puddles & Street Reflections
         vec4 aTex = texture(uAsphaltTex, vec2(vUv.x * 2.5, vUv.y));
@@ -460,7 +470,8 @@ void main() {
     }
 
     float shadow = calcShadowPCF(N, L);
-    vec3 color = sunDirect * shadow;
+    float creaseAo = (matId < 5.5 || matId > 9.5) ? mix(0.26, 1.0, ao) : 1.0;
+    vec3 color = sunDirect * shadow * creaseAo;
 
     // Hemisphere GI Ambient + IBL Environment Reflections
     vec3 hemiAmbient = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5);
@@ -473,7 +484,8 @@ void main() {
 
     if (clearCoat > 0.01) {
         vec3 ccEnv = sampleEnvReflection(R, clearCoatRoughness);
-        vec3 ccF_env = F_Schlick(NdotV, vec3(0.04));
+        float ccBase = (matId > 1.5 && matId < 2.5) ? 0.075 : 0.045;
+        vec3 ccF_env = F_Schlick(NdotV, vec3(ccBase));
         specIBL += ccEnv * ccF_env * clearCoat * ao;
     }
 
@@ -721,6 +733,7 @@ void main() {
         val uIndicatorSignal = GLES30.glGetUniformLocation(programId, "uIndicatorSignal")
         val uNitroIntensity = GLES30.glGetUniformLocation(programId, "uNitroIntensity")
         val uShadowEnabled = GLES30.glGetUniformLocation(programId, "uShadowEnabled")
+        val uShadowSamples = GLES30.glGetUniformLocation(programId, "uShadowSamples")
         val uEnvQuality = GLES30.glGetUniformLocation(programId, "uEnvQuality")
         val uAlphaMode = GLES30.glGetUniformLocation(programId, "uAlphaMode")
     }

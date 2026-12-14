@@ -154,13 +154,13 @@ private object PbrTextureCpuCache {
                 val warp = ((cellX + cellY) and 3) < 2
                 val subX = (x and 1) - 0.5f
                 val subY = (y and 1) - 0.5f
-                val shade = if (warp) 0.16f + (0.04f - abs(subX) * 0.04f) else 0.08f + (0.03f - abs(subY) * 0.03f)
+                val shade = if (warp) 0.22f + (0.05f - abs(subX) * 0.04f) else 0.07f + (0.03f - abs(subY) * 0.02f)
                 val lum = (shade * 255f).toInt().coerceIn(0, 255)
                 val idx = (y * size + x) * 4
                 albedoBytes[idx] = lum.toByte()
                 albedoBytes[idx + 1] = lum.toByte()
-                albedoBytes[idx + 2] = (lum * 1.08f).toInt().coerceIn(0, 255).toByte()
-                albedoBytes[idx + 3] = (if (warp) 210 else 120).toByte()
+                albedoBytes[idx + 2] = (lum * 1.10f).toInt().coerceIn(0, 255).toByte()
+                albedoBytes[idx + 3] = (if (warp) 225 else 110).toByte()
 
                 val nx = if (warp) 0.62f else 0.42f
                 val ny = if (warp) 0.44f else 0.62f
@@ -288,6 +288,10 @@ private object PbrTextureCpuCache {
         }
         return TextureData(size, size, bytes)
     }
+}
+
+fun prewarmPbrTextures() {
+    PbrTextureCpuCache.ensureGenerated()
 }
 
 class PbrTextureSet {

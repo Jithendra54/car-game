@@ -63,10 +63,17 @@ class SafeEglConfigChooser : GLSurfaceView.EGLConfigChooser {
     }
 }
 
+interface AdaptivePacingRenderer : GLSurfaceView.Renderer {
+    fun targetFrameIntervalMs(): Long = 16L
+    fun minCompositorYieldMs(): Long = 0L
+    fun onFrameTiming(frameDurationMs: Long) {}
+    fun onSurfaceDestroyed() {}
+}
+
 /**
- * TextureView-backed OpenGL ES 3.0 rendering surface for embedded Compose cards (such as the Garage
- * 3D Showroom inside LazyColumn). Using TextureView avoids BLAST SurfaceControl SurfaceSyncGroup
- * 1000ms transaction stalls and natively supports rounded-corner clipping & scrolling.
+ * TextureView-backed OpenGL ES 3.0 rendering surface for embedded Compose cards and full-bleed
+ * racing viewports. Using TextureView avoids BLAST SurfaceControl SurfaceSyncGroup 1000ms
+ * transaction stalls and supports adaptive frame pacing + guaranteed compositor yield.
  */
 class Egl3TextureView(
     context: Context,
@@ -151,13 +158,15 @@ class Egl3TextureView(
         }
 
         fun requestExitAndWait() {
+            val deadlineMs = System.currentTimeMillis() + 300L
             synchronized(lock) {
                 shouldExit = true
                 lock.notifyAll()
-                while (!exited) {
+                while (!exited && isAlive) {
+                    val remaining = deadlineMs - System.currentTimeMillis()
+                    if (remaining <= 0L) break
                     try {
-                        lock.wait(250L)
-                        if (!exited && !isAlive) break
+                        lock.wait(remaining)
                     } catch (_: InterruptedException) {
                         currentThread().interrupt()
                         break
@@ -167,9 +176,13 @@ class Egl3TextureView(
         }
 
         override fun run() {
+            var surfaceCreated = false
+            val adaptive = renderer as? AdaptivePacingRenderer
             try {
-                if (!initEgl()) return
+                if (shouldExit || !initEgl()) return
                 renderer.onSurfaceCreated(null, null)
+                surfaceCreated = true
+                if (shouldExit) return
 
                 while (true) {
                     var w: Int
@@ -199,10 +212,13 @@ class Egl3TextureView(
                         }
                     }
 
-                    // Gentle ~60 FPS pacing for embedded showroom preview
                     val elapsedMs = (System.nanoTime() - frameStart) / 1_000_000L
-                    val sleepMs = 16L - elapsedMs
-                    if (sleepMs > 1L) {
+                    adaptive?.onFrameTiming(elapsedMs)
+
+                    val targetInterval = adaptive?.targetFrameIntervalMs() ?: 16L
+                    val minYield = adaptive?.minCompositorYieldMs() ?: 0L
+                    val sleepMs = maxOf(targetInterval - elapsedMs, minYield)
+                    if (sleepMs > 0L) {
                         synchronized(lock) {
                             if (!shouldExit && !paused) {
                                 lock.wait(sleepMs)
@@ -213,6 +229,9 @@ class Egl3TextureView(
             } catch (t: Throwable) {
                 Log.w("Egl3TextureView", "GL render loop stopped", t)
             } finally {
+                if (surfaceCreated) {
+                    runCatching { adaptive?.onSurfaceDestroyed() }
+                }
                 releaseEgl()
                 synchronized(lock) {
                     exited = true
@@ -241,7 +260,9 @@ class Egl3TextureView(
             eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, config, surfaceTexture, surfaceAttribs, 0)
             if (eglSurface == EGL14.EGL_NO_SURFACE) return false
 
-            return EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+            if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) return false
+            EGL14.eglSwapInterval(eglDisplay, 1)
+            return true
         }
 
         private fun chooseEglConfig(display: EGLDisplay): EGLConfig? {

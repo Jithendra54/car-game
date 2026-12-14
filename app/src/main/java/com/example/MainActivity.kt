@@ -1,5 +1,9 @@
 package com.example
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,6 +35,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -41,9 +46,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +71,7 @@ import com.example.data.model.GarageCar
 import com.example.data.model.TrackCatalog
 import com.example.game.GraphicsPreferencesRepository
 import com.example.game.GraphicsSettingsState
+import com.example.game.gl.prewarmPbrTextures
 import com.example.ui.screens.DriveLaunchConfig
 import com.example.ui.screens.DriveScreen
 import com.example.ui.screens.GarageScreen
@@ -80,7 +90,9 @@ import com.example.viewmodel.UiState
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val ROUTE_GARAGE = "garage"
 const val ROUTE_MULTIPLAYER = "multiplayer"
@@ -101,10 +113,19 @@ private val HubTabs = listOf(
     NavTab(ROUTE_VIP, R.string.nav_vip, Icons.Filled.WorkspacePremium, "nav_vip_tab")
 )
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         setContent {
             ApexNeonTheme {
                 AppNavigation()
@@ -172,7 +193,39 @@ fun ApexMainShell(currentUserId: String) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) {
+            prewarmPbrTextures()
+        }
+    }
+
     var activeDriveConfig by remember { mutableStateOf<DriveLaunchConfig?>(null) }
+    val isRacing = activeDriveConfig != null
+    val view = LocalView.current
+    var barsHiddenForRace by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isRacing, view) {
+        val window = context.findActivity()?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        if (isRacing && !barsHiddenForRace) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            barsHiddenForRace = true
+        } else if (!isRacing && barsHiddenForRace) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            barsHiddenForRace = false
+        }
+    }
+
+    DisposableEffect(view) {
+        onDispose {
+            if (barsHiddenForRace) {
+                context.findActivity()?.window?.let { window ->
+                    WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+    }
 
     val profile = (profileState as? UiState.Success)?.data
     val ownedCars = (garageState as? UiState.Success)?.data.orEmpty()
@@ -230,7 +283,7 @@ fun ApexMainShell(currentUserId: String) {
             .fillMaxSize()
             .background(ObsidianAsphalt)
     ) {
-        val useRail = maxWidth >= 700.dp
+        val useRail = maxWidth > maxHeight || maxWidth >= 560.dp
 
         Scaffold(
             containerColor = ObsidianAsphalt,

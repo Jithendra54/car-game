@@ -147,6 +147,33 @@ class PhysicsAndGarageUnitTest {
         assertEquals(3, aiCarIds.toSet().size)
         assertTrue("AI opponents should not duplicate player car model", aiCarIds.none { it == car.carId })
     }
+
+    @Test
+    fun `track cache, gpu auto-tune profiles, and 6-car reference roster are consistent`() {
+        val cachedA = TrackWorld.cached("coastal_neon")
+        val cachedB = TrackWorld.cached("coastal_neon")
+        assertTrue("TrackWorld.cached should reuse cached instance", cachedA === cachedB)
+        assertTrue("Precomputed track spans should be positive", cachedA.spanX > 0f && cachedA.spanZ > 0f)
+
+        com.example.game.GpuAutoTune.detectFromGlRenderer("Android Emulator OpenGL ES Translator (SwiftShader)", "Google")
+        val showroomProfile = com.example.game.GpuAutoTune.resolveProfile(
+            com.example.game.GraphicsQualityPreset.HIGH,
+            isShowroom = true,
+            dynamicStepLevel = 0
+        )
+        assertEquals(16L, showroomProfile.targetFrameIntervalMs)
+        val raceProfile = com.example.game.GpuAutoTune.resolveProfile(
+            com.example.game.GraphicsQualityPreset.HIGH,
+            isShowroom = false,
+            dynamicStepLevel = 0
+        )
+        assertTrue("Software/emulator race profile should throttle frame interval to protect SurfaceFlinger", raceProfile.targetFrameIntervalMs >= 28L)
+        assertTrue("Software/emulator race profile should cap shadow map size", raceProfile.shadowMapSize <= 512)
+
+        assertEquals(6, com.example.data.model.CarCatalog.cars.size)
+        com.example.data.model.CarCatalog.cars.forEach { spec ->
+            assertTrue("${spec.id} should have valid hex paint", spec.defaultPaintHex.startsWith("#") && spec.defaultPaintHex.length == 7)
+            assertTrue("${spec.id} should have exhaust ports", spec.exhaustPorts.isNotEmpty())
+        }
+    }
 }
-
-

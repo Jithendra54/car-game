@@ -1,12 +1,12 @@
 package com.example.game.gl
 
 import android.opengl.GLES30
-import android.opengl.GLSurfaceView
 import android.opengl.Matrix
-import com.example.data.model.CarCatalog
 import com.example.data.model.CarSpec
 import com.example.data.model.RimStyle
 import com.example.game.AtmosphereController
+import com.example.game.EffectiveRenderProfile
+import com.example.game.GpuAutoTune
 import com.example.game.GraphicsQualityPreset
 import com.example.game.ShowroomCameraPreset
 import javax.microedition.khronos.egl.EGLConfig
@@ -22,9 +22,11 @@ class ShowroomRenderer(
     initialUnderglowHex: String,
     initialRimStyle: RimStyle,
     initialQuality: GraphicsQualityPreset = GraphicsQualityPreset.HIGH
-) : GLSurfaceView.Renderer {
+) : AdaptivePacingRenderer {
 
     @Volatile var qualityPreset: GraphicsQualityPreset = initialQuality
+    @Volatile private var activeProfile: EffectiveRenderProfile =
+        GpuAutoTune.resolveProfile(initialQuality, isShowroom = true)
     @Volatile var paintHex: String = initialPaintHex
     @Volatile var underglowHex: String = initialUnderglowHex
 
@@ -102,7 +104,17 @@ class ShowroomRenderer(
     private var lastFrameNanos = 0L
     private var totalTimeSec = 0f
 
+    override fun targetFrameIntervalMs(): Long = 16L
+
+    override fun minCompositorYieldMs(): Long = activeProfile.minCompositorYieldMs
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GpuAutoTune.detectFromGlRenderer(
+            GLES30.glGetString(GLES30.GL_RENDERER),
+            GLES30.glGetString(GLES30.GL_VENDOR)
+        )
+        activeProfile = GpuAutoTune.resolveProfile(qualityPreset, isShowroom = true)
+
         GLES30.glClearColor(0.03f, 0.04f, 0.08f, 1f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
@@ -126,7 +138,25 @@ class ShowroomRenderer(
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         surfaceWidth = width.coerceAtLeast(1)
         surfaceHeight = height.coerceAtLeast(1)
-        fbos.ensureConfigured(surfaceWidth, surfaceHeight, qualityPreset)
+        activeProfile = GpuAutoTune.resolveProfile(qualityPreset, isShowroom = true)
+        fbos.ensureConfigured(surfaceWidth, surfaceHeight, activeProfile)
+    }
+
+    override fun onSurfaceDestroyed() {
+        runCatching { fbos.release() }
+        runCatching { textures.release() }
+        runCatching { floorMesh.release() }
+        runCatching { caliperMesh.release() }
+        if (builtCarId.isNotEmpty()) {
+            runCatching { chassisMesh.release() }
+            runCatching { contactShadowMesh.release() }
+            runCatching { underglowMesh.release() }
+            builtCarId = ""
+        }
+        if (builtRimStyle != null) {
+            runCatching { wheelMesh.release() }
+            builtRimStyle = null
+        }
     }
 
     private fun rebuildVehicleMeshesIfNeeded(force: Boolean = false) {
@@ -159,8 +189,9 @@ class ShowroomRenderer(
         val dt = rawDt.coerceIn(0.001f, 0.05f)
         totalTimeSec += dt
 
-        val quality = qualityPreset
-        fbos.ensureConfigured(surfaceWidth, surfaceHeight, quality)
+        val profile = GpuAutoTune.resolveProfile(qualityPreset, isShowroom = true)
+        activeProfile = profile
+        fbos.ensureConfigured(surfaceWidth, surfaceHeight, profile)
         rebuildVehicleMeshesIfNeeded()
 
         if (autoRotate) {
@@ -173,14 +204,16 @@ class ShowroomRenderer(
         currentFocusY += (targetFocusY - currentFocusY) * lerp
         currentFocusZ += (targetFocusZ - currentFocusZ) * lerp
 
+        val aspect = (surfaceWidth.toFloat() / surfaceHeight.toFloat()).coerceAtLeast(0.5f)
+        val fov = if (aspect >= 1.35f) 38.5f else 42f
+        val effectiveDistance = currentDistance * if (aspect >= 1.35f) 0.94f else 1.0f
+
         val yawRad = Math.toRadians(currentYawDeg.toDouble()).toFloat()
         val pitchRad = Math.toRadians(currentPitchDeg.toDouble()).toFloat()
-        val camX = sin(yawRad) * cos(pitchRad) * currentDistance
-        val camY = currentFocusY + sin(pitchRad) * currentDistance
-        val camZ = currentFocusZ - cos(yawRad) * cos(pitchRad) * currentDistance
+        val camX = sin(yawRad) * cos(pitchRad) * effectiveDistance
+        val camY = currentFocusY + sin(pitchRad) * effectiveDistance
+        val camZ = currentFocusZ - cos(yawRad) * cos(pitchRad) * effectiveDistance
 
-        val fov = 42f
-        val aspect = surfaceWidth.toFloat() / surfaceHeight.toFloat()
         Matrix.perspectiveM(projMatrix, 0, fov, aspect, 0.25f, 120f)
         Matrix.setLookAtM(viewMatrix, 0, camX, camY, camZ, 0f, currentFocusY, currentFocusZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
@@ -304,7 +337,8 @@ class ShowroomRenderer(
         GLES30.glUniform3f(pbrProgram.uHeadlightPos, 0f, 0.6f, -2.2f)
         GLES30.glUniform3f(pbrProgram.uHeadlightDir, 0f, -0.18f, -1f)
         GLES30.glUniform1f(pbrProgram.uShadowEnabled, if (shadowEnabled) 1f else 0f)
-        GLES30.glUniform1f(pbrProgram.uEnvQuality, quality.maxEnvReflections.coerceAtLeast(2).toFloat())
+        GLES30.glUniform1f(pbrProgram.uShadowSamples, if (profile.use9TapPcfShadows) 9f else 1f)
+        GLES30.glUniform1f(pbrProgram.uEnvQuality, profile.maxEnvReflections.coerceAtLeast(2).toFloat())
         GLES30.glUniform1f(pbrProgram.uAlphaMode, 0f)
 
         // Floor & Turntable
@@ -337,10 +371,10 @@ class ShowroomRenderer(
         val frontZ = -spec.bodyLength * 0.31f
         val rearZ = spec.bodyLength * 0.30f
         val wheelCoords = arrayOf(
-            floatArrayOf(-halfTrack, 0.395f, frontZ, 12f),
-            floatArrayOf(halfTrack, 0.395f, frontZ, 12f),
-            floatArrayOf(-halfTrack, 0.395f, rearZ, 0f),
-            floatArrayOf(halfTrack, 0.395f, rearZ, 0f)
+            floatArrayOf(-halfTrack, 0.400f, frontZ, 12f),
+            floatArrayOf(halfTrack, 0.400f, frontZ, 12f),
+            floatArrayOf(-halfTrack, 0.400f, rearZ, 0f),
+            floatArrayOf(halfTrack, 0.400f, rearZ, 0f)
         )
         for (wc in wheelCoords) {
             Matrix.setIdentityM(modelMatrix, 0)
@@ -374,7 +408,7 @@ class ShowroomRenderer(
         if (!useOffscreen) return
 
         // Bloom
-        val bloomReady = quality.bloomEnabled && fbos.bloomPingFbo != 0 && fbos.bloomPongFbo != 0
+        val bloomReady = profile.bloomEnabled && fbos.bloomPingFbo != 0 && fbos.bloomPongFbo != 0
         if (bloomReady) {
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -390,7 +424,7 @@ class ShowroomRenderer(
             GLES30.glUseProgram(blurProgram.programId)
             val tw = 1f / fbos.bloomWidth.toFloat()
             val th = 1f / fbos.bloomHeight.toFloat()
-            repeat(2) {
+            repeat(profile.bloomBlurPasses.coerceIn(1, 2)) {
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbos.bloomPongFbo)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fbos.bloomPingTex)
                 GLES30.glUniform1i(blurProgram.uInputTex, 0)
@@ -427,9 +461,9 @@ class ShowroomRenderer(
         GLES30.glUniform1f(compositeProgram.uBloomStrength, if (bloomReady) 0.38f else 0f)
         GLES30.glUniform1f(compositeProgram.uExposure, atmo.exposure)
         GLES30.glUniform1f(compositeProgram.uMotionBlurAmount, 0f)
-        GLES30.glUniform1f(compositeProgram.uDofStrength, if (quality != GraphicsQualityPreset.LOW && fbos.hasDepthTex) 0.72f else 0f)
+        GLES30.glUniform1f(compositeProgram.uDofStrength, if (profile.preset != GraphicsQualityPreset.LOW && !profile.autoTuned && fbos.hasDepthTex) 0.72f else 0f)
         GLES30.glUniform1f(compositeProgram.uDofFocusDepth, 0.945f)
-        GLES30.glUniform1f(compositeProgram.uFxaaEnabled, if (quality.fxaaEnabled) 1f else 0f)
+        GLES30.glUniform1f(compositeProgram.uFxaaEnabled, if (profile.fxaaEnabled) 1f else 0f)
         fbos.drawFullscreenQuad()
     }
 }

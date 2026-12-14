@@ -1,6 +1,7 @@
 package com.example.game.gl
 
 import android.opengl.GLES30
+import com.example.game.EffectiveRenderProfile
 import com.example.game.GraphicsQualityPreset
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -45,7 +46,7 @@ class PostProcessFbos {
     private var quadVbo = 0
     private var configuredScreenW = -1
     private var configuredScreenH = -1
-    private var configuredQuality: GraphicsQualityPreset? = null
+    private var configuredSignature: String = ""
 
     init {
         createFullscreenQuad()
@@ -82,25 +83,60 @@ class PostProcessFbos {
     }
 
     fun ensureConfigured(screenW: Int, screenH: Int, quality: GraphicsQualityPreset) {
+        ensureConfigured(
+            screenW = screenW,
+            screenH = screenH,
+            profile = EffectiveRenderProfile(
+                preset = quality,
+                resolutionScale = quality.resolutionScale,
+                maxFramebufferLongEdge = 2400,
+                shadowMapSize = quality.shadowMapSize,
+                use9TapPcfShadows = quality >= GraphicsQualityPreset.HIGH,
+                shadowUpdateInterval = 1,
+                bloomEnabled = quality.bloomEnabled,
+                bloomBlurPasses = 2,
+                motionBlurEnabled = quality.motionBlurEnabled,
+                fxaaEnabled = quality.fxaaEnabled,
+                maxEnvReflections = quality.maxEnvReflections,
+                propDensityStep = quality.propDensityStep,
+                allowFloatHdr = true,
+                targetFrameIntervalMs = 16L,
+                minCompositorYieldMs = 0L,
+                autoTuned = false
+            )
+        )
+    }
+
+    fun ensureConfigured(screenW: Int, screenH: Int, profile: EffectiveRenderProfile) {
         val safeW = screenW.coerceAtLeast(16)
         val safeH = screenH.coerceAtLeast(16)
-        if (configuredScreenW == safeW && configuredScreenH == safeH && configuredQuality == quality) {
+        val sig = profile.configSignature
+        if (configuredScreenW == safeW && configuredScreenH == safeH && configuredSignature == sig) {
             return
         }
         releaseTargets()
 
         configuredScreenW = safeW
         configuredScreenH = safeH
-        configuredQuality = quality
+        configuredSignature = sig
 
-        hdrWidth = (safeW * quality.resolutionScale).toInt().coerceAtLeast(16)
-        hdrHeight = (safeH * quality.resolutionScale).toInt().coerceAtLeast(16)
+        var targetW = (safeW * profile.resolutionScale).toInt().coerceAtLeast(16)
+        var targetH = (safeH * profile.resolutionScale).toInt().coerceAtLeast(16)
+        val longEdge = maxOf(targetW, targetH)
+        if (profile.maxFramebufferLongEdge in 256 until longEdge) {
+            val edgeScale = profile.maxFramebufferLongEdge.toFloat() / longEdge.toFloat()
+            targetW = (targetW * edgeScale).toInt().coerceAtLeast(16)
+            targetH = (targetH * edgeScale).toInt().coerceAtLeast(16)
+        }
+
+        hdrWidth = targetW
+        hdrHeight = targetH
         bloomWidth = (hdrWidth / 4).coerceAtLeast(16)
         bloomHeight = (hdrHeight / 4).coerceAtLeast(16)
-        shadowSize = quality.shadowMapSize
+        shadowSize = profile.shadowMapSize
 
-        createHdrTarget(hdrWidth, hdrHeight)
-        if (quality.bloomEnabled && hdrFbo != 0) {
+        createHdrTarget(hdrWidth, hdrHeight, profile.allowFloatHdr)
+        if (profile.bloomEnabled && hdrFbo != 0) {
             val ping = createColorFbo(bloomWidth, bloomHeight)
             val pong = createColorFbo(bloomWidth, bloomHeight)
             if (ping.first != 0 && pong.first != 0) {
@@ -120,13 +156,15 @@ class PostProcessFbos {
         }
     }
 
-    private fun createHdrTarget(w: Int, h: Int) {
-        // 1. RGBA16F + Depth24 texture
-        if (buildHdrFboWithDepthTex(w, h, GLES30.GL_RGBA16F, GLES30.GL_HALF_FLOAT)) {
-            hasDepthTex = true
-            return
+    private fun createHdrTarget(w: Int, h: Int, allowFloatHdr: Boolean) {
+        // 1. RGBA16F + Depth24 texture (only on capable hardware GPUs)
+        if (allowFloatHdr) {
+            if (buildHdrFboWithDepthTex(w, h, GLES30.GL_RGBA16F, GLES30.GL_HALF_FLOAT)) {
+                hasDepthTex = true
+                return
+            }
+            releaseHdrOnly()
         }
-        releaseHdrOnly()
 
         // 2. RGBA8 + Depth24 texture
         if (buildHdrFboWithDepthTex(w, h, GLES30.GL_RGBA8, GLES30.GL_UNSIGNED_BYTE)) {

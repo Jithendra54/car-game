@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.opengl.GLSurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -28,8 +27,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -50,6 +51,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,12 +103,15 @@ import com.example.data.model.RaceTelemetry
 import com.example.data.model.TrackCatalog
 import com.example.game.ControlInputs
 import com.example.game.DriveCameraMode
+import com.example.game.GpuAutoTune
 import com.example.game.GraphicsQualityPreset
 import com.example.game.GraphicsSettingsState
 import com.example.game.RaceHudSnapshot
 import com.example.game.TimeOfDayPreset
+import com.example.game.TrackWorld
+import com.example.game.VehiclePhysicsEngine
+import com.example.game.gl.Egl3TextureView
 import com.example.game.gl.NeonRaceRenderer
-import com.example.game.gl.SafeEglConfigChooser
 import com.example.ui.theme.CarbonBorder
 import com.example.ui.theme.CarbonPanel
 import com.example.ui.theme.ChampionshipGold
@@ -116,8 +121,15 @@ import com.example.ui.theme.NeonEmerald
 import com.example.ui.theme.ObsidianAsphalt
 import com.example.ui.theme.RedlineCrimson
 import com.example.ui.theme.TitaniumWhite
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
+
+private sealed interface RacePrepState {
+    data object Preparing : RacePrepState
+    data class Ready(val renderer: NeonRaceRenderer) : RacePrepState
+}
 
 data class DriveLaunchConfig(
     val trackId: String,
@@ -176,12 +188,27 @@ fun DriveScreen(
         members.indexOf(currentUserId).coerceAtLeast(0)
     }
 
-    val renderer = remember(config.trackId, car.carId, sessionNonce) {
-        NeonRaceRenderer(
-            trackId = config.trackId,
+    var prepState by remember { mutableStateOf<RacePrepState>(RacePrepState.Preparing) }
+
+    LaunchedEffect(config.trackId, car.carId, sessionNonce) {
+        prepState = RacePrepState.Preparing
+        countdownValue = 3
+        val includeAi = config.multiplayerRace == null
+        val (world, physics) = withContext(Dispatchers.Default) {
+            val cachedWorld = TrackWorld.cached(config.trackId)
+            val engine = VehiclePhysicsEngine(
+                world = cachedWorld,
+                car = car,
+                spawnSlot = spawnSlot,
+                includeAiOpponents = includeAi
+            )
+            cachedWorld to engine
+        }
+        val selectedCam = cameraMode
+        val createdRenderer = NeonRaceRenderer(
+            world = world,
+            physics = physics,
             playerCar = car,
-            spawnSlot = spawnSlot,
-            includeAiOpponents = config.multiplayerRace == null,
             initialQuality = graphicsSettings.quality,
             initialTimeOfDay = graphicsSettings.timeOfDay,
             onHudUpdate = { snapshot -> hud = snapshot },
@@ -190,44 +217,56 @@ fun DriveScreen(
                     onSyncTelemetry(mpRace, snapshot)
                 }
             }
-        )
+        ).apply {
+            raceActive = false
+            this.cameraMode = selectedCam
+        }
+        prepState = RacePrepState.Ready(createdRenderer)
     }
 
-    LaunchedEffect(graphicsSettings.quality, graphicsSettings.timeOfDay, cameraMode) {
-        renderer.qualityPreset = graphicsSettings.quality
-        renderer.timeOfDayPreset = graphicsSettings.timeOfDay
-        renderer.cameraMode = cameraMode
+    val readyRenderer = (prepState as? RacePrepState.Ready)?.renderer
+
+    LaunchedEffect(readyRenderer, graphicsSettings.quality, graphicsSettings.timeOfDay, cameraMode) {
+        readyRenderer?.let { r ->
+            r.qualityPreset = graphicsSettings.quality
+            r.timeOfDayPreset = graphicsSettings.timeOfDay
+            r.cameraMode = cameraMode
+        }
     }
 
-    LaunchedEffect(remoteRacers, currentUserId) {
-        renderer.updateRemoteRacers(remoteRacers.filter { it.userId != currentUserId })
+    LaunchedEffect(readyRenderer, remoteRacers, currentUserId) {
+        readyRenderer?.updateRemoteRacers(remoteRacers.filter { it.userId != currentUserId })
     }
 
     LaunchedEffect(
+        readyRenderer,
         steerLeftHeld, steerRightHeld, accelHeld, driftHeld, nitroHeld,
         steerLeftKey, steerRightKey, accelKey, brakeKey, nitroKey,
         touchDriveEnabled, laneTarget
     ) {
-        renderer.currentInputs = ControlInputs(
-            steerLeft = steerLeftHeld || steerLeftKey,
-            steerRight = steerRightHeld || steerRightKey,
-            throttle = accelHeld || accelKey,
-            brakeDrift = driftHeld || brakeKey,
-            nitroPressed = nitroHeld || nitroKey,
-            touchDriveEnabled = touchDriveEnabled,
-            targetLaneOffset = laneTarget
-        )
+        readyRenderer?.let { r ->
+            r.currentInputs = ControlInputs(
+                steerLeft = steerLeftHeld || steerLeftKey,
+                steerRight = steerRightHeld || steerRightKey,
+                throttle = accelHeld || accelKey,
+                brakeDrift = driftHeld || brakeKey,
+                nitroPressed = nitroHeld || nitroKey,
+                touchDriveEnabled = touchDriveEnabled,
+                targetLaneOffset = laneTarget
+            )
+        }
     }
 
-    // Race 3-2-1-GO countdown
-    LaunchedEffect(sessionNonce) {
-        renderer.raceActive = false
+    // Race 3-2-1-GO countdown starts once track & physics are ready
+    LaunchedEffect(readyRenderer, sessionNonce) {
+        val r = readyRenderer ?: return@LaunchedEffect
+        r.raceActive = false
         for (c in 3 downTo 1) {
             countdownValue = c
             delay(850L)
         }
         countdownValue = 0
-        renderer.raceActive = true
+        r.raceActive = true
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
@@ -255,7 +294,7 @@ fun DriveScreen(
         }
     }
 
-    var glViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+    var glViewRef by remember { mutableStateOf<Egl3TextureView?>(null) }
     DisposableEffect(lifecycleOwner, glViewRef) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -265,7 +304,10 @@ fun DriveScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            glViewRef?.onPause()
+        }
     }
 
     Box(
@@ -311,20 +353,49 @@ fun DriveScreen(
                 }
             }
     ) {
-        // 3D OpenGL ES 3.0 PBR Viewport
-        AndroidView(
-            factory = { ctx ->
-                GLSurfaceView(ctx).apply {
-                    setEGLContextClientVersion(3)
-                    setEGLConfigChooser(SafeEglConfigChooser())
-                    setRenderer(renderer)
-                    renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-                    glViewRef = this
+        // 3D OpenGL ES 3.0 PBR Viewport (mounted after background prep to prevent main-thread stalls)
+        if (readyRenderer != null) {
+            androidx.compose.runtime.key(config.trackId, car.carId, sessionNonce) {
+                AndroidView(
+                    factory = { ctx ->
+                        Egl3TextureView(ctx, readyRenderer).also { view ->
+                            glViewRef = view
+                        }
+                    },
+                    update = { view -> glViewRef = view },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(ObsidianAsphalt, Color(0xFF0A1224), ObsidianAsphalt)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(color = ElectricCyan)
+                    Text(
+                        text = TrackCatalog.byId(config.trackId).name.uppercase(Locale.US),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TitaniumWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${car.carId.replace('_', ' ').uppercase(Locale.US)} • PREPARING TELEMETRY",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ElectricCyan
+                    )
                 }
-            },
-            update = { view -> glViewRef = view },
-            modifier = Modifier.fillMaxSize()
-        )
+            }
+        }
 
         // HUD Overlay (adaptive Portrait vs Landscape)
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -594,17 +665,19 @@ fun DriveScreen(
                                 .size(if (isLandscape) 68.dp else 76.dp)
                                 .border(1.dp, CarbonBorder, RoundedCornerShape(14.dp))
                         ) {
-                            TrackMinimapCanvas(
-                                world = renderer.world,
-                                playerX = hud.posX,
-                                playerZ = hud.posZ,
-                                rivalPositions = if (config.multiplayerRace != null) {
-                                    remoteRacers.filter { it.userId != currentUserId }
-                                        .map { it.posX.toFloat() to it.posZ.toFloat() }
-                                } else {
-                                    renderer.physics.aiOpponents.map { it.x to it.z }
-                                }
-                            )
+                            if (readyRenderer != null) {
+                                TrackMinimapCanvas(
+                                    world = readyRenderer.world,
+                                    playerX = hud.posX,
+                                    playerZ = hud.posZ,
+                                    rivalPositions = if (config.multiplayerRace != null) {
+                                        remoteRacers.filter { it.userId != currentUserId }
+                                            .map { it.posX.toFloat() to it.posZ.toFloat() }
+                                    } else {
+                                        readyRenderer.physics.aiOpponents.map { it.x to it.z }
+                                    }
+                                )
+                            }
                         }
                     }
 
@@ -699,7 +772,7 @@ fun DriveScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (countdownValue > 0) {
+                    if (readyRenderer != null && countdownValue > 0) {
                         Text(
                             text = countdownValue.toString(),
                             style = MaterialTheme.typography.displayLarge,
@@ -734,17 +807,13 @@ fun DriveScreen(
                     }
                 }
 
-                // Bottom HUD Dock: Speedometer centered above Steering (Left) + Nitro & Up/Down Arrows (Right)
+                // Bottom HUD Dock: Inline Speedometer in Landscape (clear center sightline) or Stacked in Portrait
                 val padSize = if (isLandscape) 64 else 72
                 val pedalW = if (isLandscape) 72 else 76
                 val pedalH = if (isLandscape) 48 else 56
 
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
-                ) {
-                    // Digital Speedometer + Gear + Nitro Gauge Bar centered above controls
+                @Composable
+                fun SpeedometerCluster(compact: Boolean) {
                     Surface(
                         color = ObsidianAsphalt.copy(alpha = 0.80f),
                         shape = RoundedCornerShape(16.dp),
@@ -755,22 +824,22 @@ fun DriveScreen(
                                 RoundedCornerShape(16.dp)
                             )
                             .padding(
-                                horizontal = if (isLandscape) 14.dp else 16.dp,
-                                vertical = if (isLandscape) 5.dp else 8.dp
+                                horizontal = if (compact) 14.dp else 16.dp,
+                                vertical = if (compact) 6.dp else 8.dp
                             )
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(
                                 verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = "${hud.speedKmh}",
-                                    style = if (isLandscape) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                                    style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
                                     color = if (hud.isShockwave) HyperMagenta else TitaniumWhite
                                 )
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(bottom = 4.dp)
                                 ) {
@@ -786,10 +855,10 @@ fun DriveScreen(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(if (isLandscape) 2.dp else 4.dp))
+                            Spacer(Modifier.height(if (compact) 3.dp else 4.dp))
                             Box(
                                 modifier = Modifier
-                                    .width(136.dp)
+                                    .width(if (compact) 128.dp else 136.dp)
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(CarbonPanel)
@@ -811,105 +880,130 @@ fun DriveScreen(
                             }
                         }
                     }
+                }
 
-                    // Bottom Control Bar: Steering Left | Nitro + Up/Down Arrows Right (always fits portrait & landscape)
+                @Composable
+                fun LeftSteeringCluster() {
+                    if (touchDriveEnabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DriveActionButton(
+                                label = "LANE ◄",
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                accent = ElectricCyan,
+                                isActive = hud.laneIndex < 0,
+                                tag = "touchdrive_lane_left",
+                                widthDp = padSize,
+                                heightDp = padSize,
+                                onClick = {
+                                    laneTarget = (laneTarget - 1f).coerceIn(-1f, 1f)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            )
+                            DriveActionButton(
+                                label = "► LANE",
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                accent = ElectricCyan,
+                                isActive = hud.laneIndex > 0,
+                                tag = "touchdrive_lane_right",
+                                widthDp = padSize,
+                                heightDp = padSize,
+                                onClick = {
+                                    laneTarget = (laneTarget + 1f).coerceIn(-1f, 1f)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            )
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HoldControlPad(
+                                label = "LEFT",
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                accent = ElectricCyan,
+                                isPressed = steerLeftHeld || steerLeftKey,
+                                tag = "steer_left_pad",
+                                widthDp = padSize,
+                                heightDp = padSize,
+                                onPressChanged = { steerLeftHeld = it }
+                            )
+                            HoldControlPad(
+                                label = "RIGHT",
+                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                accent = ElectricCyan,
+                                isPressed = steerRightHeld || steerRightKey,
+                                tag = "steer_right_pad",
+                                widthDp = padSize,
+                                heightDp = padSize,
+                                onPressChanged = { steerRightHeld = it }
+                            )
+                        }
+                    }
+                }
+
+                @Composable
+                fun RightPedalCluster() {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        HoldControlPad(
+                            label = if (hud.nitro >= 92f) "SHOCK" else "NITRO",
+                            icon = Icons.Filled.LocalFireDepartment,
+                            accent = if (hud.nitro >= 92f || hud.isShockwave) HyperMagenta else ElectricCyan,
+                            isPressed = nitroHeld || nitroKey || hud.isNitroActive,
+                            tag = "nitro_boost_pad",
+                            widthDp = padSize,
+                            heightDp = padSize,
+                            onPressChanged = { nitroHeld = it }
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HoldControlPad(
+                                label = "ACCEL",
+                                icon = Icons.Filled.KeyboardArrowUp,
+                                accent = NeonEmerald,
+                                isPressed = accelHeld || accelKey || (touchDriveEnabled && !driftHeld && !brakeKey),
+                                tag = "accel_up_pad",
+                                widthDp = pedalW,
+                                heightDp = pedalH,
+                                onPressChanged = { accelHeld = it }
+                            )
+                            HoldControlPad(
+                                label = if (hud.isDrifting) "DRIFT" else "BRAKE",
+                                icon = Icons.Filled.KeyboardArrowDown,
+                                accent = if (driftHeld || brakeKey) RedlineCrimson else ChampionshipGold,
+                                isPressed = driftHeld || brakeKey,
+                                tag = "drift_brake_pad",
+                                widthDp = pedalW,
+                                heightDp = pedalH,
+                                onPressChanged = { driftHeld = it }
+                            )
+                        }
+                    }
+                }
+
+                if (isLandscape) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        // Left Steering or TouchDrive Lane Shift
-                        if (touchDriveEnabled) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                DriveActionButton(
-                                    label = "LANE ◄",
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    accent = ElectricCyan,
-                                    isActive = hud.laneIndex < 0,
-                                    tag = "touchdrive_lane_left",
-                                    widthDp = padSize,
-                                    heightDp = padSize,
-                                    onClick = {
-                                        laneTarget = (laneTarget - 1f).coerceIn(-1f, 1f)
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                )
-                                DriveActionButton(
-                                    label = "► LANE",
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    accent = ElectricCyan,
-                                    isActive = hud.laneIndex > 0,
-                                    tag = "touchdrive_lane_right",
-                                    widthDp = padSize,
-                                    heightDp = padSize,
-                                    onClick = {
-                                        laneTarget = (laneTarget + 1f).coerceIn(-1f, 1f)
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                )
-                            }
-                        } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                HoldControlPad(
-                                    label = "LEFT",
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    accent = ElectricCyan,
-                                    isPressed = steerLeftHeld || steerLeftKey,
-                                    tag = "steer_left_pad",
-                                    widthDp = padSize,
-                                    heightDp = padSize,
-                                    onPressChanged = { steerLeftHeld = it }
-                                )
-                                HoldControlPad(
-                                    label = "RIGHT",
-                                    icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    accent = ElectricCyan,
-                                    isPressed = steerRightHeld || steerRightKey,
-                                    tag = "steer_right_pad",
-                                    widthDp = padSize,
-                                    heightDp = padSize,
-                                    onPressChanged = { steerRightHeld = it }
-                                )
-                            }
-                        }
-
-                        // Right: Nitro beside Up (▲ ACCEL) and Down (▼ BRAKE/DRIFT) Arrow Pedals
+                        LeftSteeringCluster()
+                        SpeedometerCluster(compact = true)
+                        RightPedalCluster()
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SpeedometerCluster(compact = false)
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Bottom
                         ) {
-                            HoldControlPad(
-                                label = if (hud.nitro >= 92f) "SHOCK" else "NITRO",
-                                icon = Icons.Filled.LocalFireDepartment,
-                                accent = if (hud.nitro >= 92f || hud.isShockwave) HyperMagenta else ElectricCyan,
-                                isPressed = nitroHeld || nitroKey || hud.isNitroActive,
-                                tag = "nitro_boost_pad",
-                                widthDp = padSize,
-                                heightDp = padSize,
-                                onPressChanged = { nitroHeld = it }
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                HoldControlPad(
-                                    label = "ACCEL",
-                                    icon = Icons.Filled.KeyboardArrowUp,
-                                    accent = NeonEmerald,
-                                    isPressed = accelHeld || accelKey || (touchDriveEnabled && !driftHeld && !brakeKey),
-                                    tag = "accel_up_pad",
-                                    widthDp = pedalW,
-                                    heightDp = pedalH,
-                                    onPressChanged = { accelHeld = it }
-                                )
-                                HoldControlPad(
-                                    label = if (hud.isDrifting) "DRIFT" else "BRAKE",
-                                    icon = Icons.Filled.KeyboardArrowDown,
-                                    accent = if (driftHeld || brakeKey) RedlineCrimson else ChampionshipGold,
-                                    isPressed = driftHeld || brakeKey,
-                                    tag = "drift_brake_pad",
-                                    widthDp = pedalW,
-                                    heightDp = pedalH,
-                                    onPressChanged = { driftHeld = it }
-                                )
-                            }
+                            LeftSteeringCluster()
+                            RightPedalCluster()
                         }
                     }
                 }
@@ -922,7 +1016,8 @@ fun DriveScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(ObsidianAsphalt.copy(alpha = 0.82f))
-                    .padding(24.dp),
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Card(
@@ -930,22 +1025,25 @@ fun DriveScreen(
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = 520.dp)
                         .border(2.dp, Brush.linearGradient(listOf(ElectricCyan, ChampionshipGold)), RoundedCornerShape(22.dp))
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.EmojiEvents,
                             contentDescription = "Finish trophy",
                             tint = if (hud.position == 1) ChampionshipGold else ElectricCyan,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(42.dp)
                         )
                         Text(
                             text = if (hud.position == 1) "1ST PLACE VICTORY!" else "P${hud.position} FINISH",
-                            style = MaterialTheme.typography.headlineLarge,
+                            style = MaterialTheme.typography.headlineMedium,
                             color = ChampionshipGold
                         )
                         Text(
@@ -986,7 +1084,7 @@ fun DriveScreen(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(50.dp)
+                                    .height(48.dp)
                                     .testTag("race_again_button")
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -998,7 +1096,7 @@ fun DriveScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(50.dp)
+                                    .height(48.dp)
                                     .testTag("finish_return_button")
                             ) {
                                 Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1015,9 +1113,13 @@ fun DriveScreen(
             AlertDialog(
                 onDismissRequest = { showQuickGraphicsDialog = false },
                 containerColor = CarbonPanel,
+                modifier = Modifier.widthIn(max = 540.dp),
                 title = { Text("Visuals & Time of Day", color = TitaniumWhite) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Text("Camera: ${cameraMode.label}", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(DriveCameraMode.entries) { mode ->
@@ -1028,7 +1130,27 @@ fun DriveScreen(
                                 )
                             }
                         }
-                        Text("Graphics Quality", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Graphics Quality", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                            if (GpuAutoTune.isAutoSmoothEngaged) {
+                                Surface(
+                                    color = NeonEmerald.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.border(1.dp, NeonEmerald.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                ) {
+                                    Text(
+                                        text = "AUTO-SMOOTH ACTIVE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NeonEmerald,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(GraphicsQualityPreset.entries) { preset ->
                                 FilterChip(
@@ -1145,34 +1267,34 @@ private fun DriveActionButton(
 
 @Composable
 private fun TrackMinimapCanvas(
-    world: com.example.game.TrackWorld,
+    world: TrackWorld,
     playerX: Float,
     playerZ: Float,
     rivalPositions: List<Pair<Float, Float>>
 ) {
+    var cachedKey by remember(world.trackId) { mutableStateOf("") }
+    val cachedPath = remember(world.trackId) { Path() }
+
     Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         val pts = world.splinePoints
         if (pts.isEmpty()) return@Canvas
-        var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
-        var minZ = Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
-        for (p in pts) {
-            if (p.x < minX) minX = p.x
-            if (p.x > maxX) maxX = p.x
-            if (p.z < minZ) minZ = p.z
-            if (p.z > maxZ) maxZ = p.z
-        }
-        val span = maxOf(maxX - minX, maxZ - minZ, 1f)
+        val minX = world.minX
+        val minZ = world.minZ
+        val span = world.maxSpan
         fun mapX(x: Float) = ((x - minX) / span) * size.width
         fun mapY(z: Float) = ((z - minZ) / span) * size.height
 
-        val path = Path().apply {
-            moveTo(mapX(pts[0].x), mapY(pts[0].z))
+        val layoutKey = "${world.trackId}:${size.width.toInt()}x${size.height.toInt()}"
+        if (cachedKey != layoutKey) {
+            cachedPath.reset()
+            cachedPath.moveTo(mapX(pts[0].x), mapY(pts[0].z))
             for (i in 1 until pts.size) {
-                lineTo(mapX(pts[i].x), mapY(pts[i].z))
+                cachedPath.lineTo(mapX(pts[i].x), mapY(pts[i].z))
             }
-            if (world.isClosedLoop) close()
+            if (world.isClosedLoop) cachedPath.close()
+            cachedKey = layoutKey
         }
-        drawPath(path, color = Color(0xFF3E4C6E), style = Stroke(width = 4.5f, cap = StrokeCap.Round))
+        drawPath(cachedPath, color = Color(0xFF3E4C6E), style = Stroke(width = 4.5f, cap = StrokeCap.Round))
 
         if (world.isSprint) {
             drawCircle(color = NeonEmerald, radius = 4f, center = Offset(mapX(pts.first().x), mapY(pts.first().z)))

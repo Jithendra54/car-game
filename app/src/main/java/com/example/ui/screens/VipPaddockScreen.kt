@@ -6,10 +6,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -109,12 +113,12 @@ fun VipPaddockScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // VIP Paddock Header Banner
+    @Composable
+    fun VipBanner(compact: Boolean) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(132.dp)
+                .height(if (compact) 114.dp else 132.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .border(
                     1.5.dp,
@@ -133,7 +137,7 @@ fun VipPaddockScreen(
                     .fillMaxSize()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, ObsidianAsphalt.copy(alpha = 0.92f))))
             )
-            Column(modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+            Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                 Text(
                     text = if (isHostUser) "TOURNAMENT HOST INBOX" else if (myVipRank != null) "VIP #$myVipRank PADDOCK UNLOCKED" else "VIP PADDOCK (TOP 3 ONLY)",
                     style = MaterialTheme.typography.labelLarge,
@@ -142,56 +146,58 @@ fun VipPaddockScreen(
                 Text(
                     text = if (isHostUser) "Direct line with monthly Top-3 champions" else "Direct messaging with host (${HostConfig.HOST_EMAIL}) & Top-3 Lounge",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TitaniumWhite
+                    color = TitaniumWhite,
+                    maxLines = 2
                 )
             }
         }
+    }
 
-        if (!isUnlocked) {
-            // Locked State with Live Qualification Progress
-            val entries = (leaderboardState as? UiState.Success)?.data.orEmpty()
-            val myIndex = entries.indexOfFirst { it.userId == currentUserId }
-            val myRankText = if (myIndex >= 0) "#${myIndex + 1}" else "Unranked"
-            val thirdPlaceTime = entries.getOrNull(2)?.bestTimeMs
+    @Composable
+    fun LockedQualificationCard() {
+        val entries = (leaderboardState as? UiState.Success)?.data.orEmpty()
+        val myIndex = entries.indexOfFirst { it.userId == currentUserId }
+        val myRankText = if (myIndex >= 0) "#${myIndex + 1}" else "Unranked"
+        val thirdPlaceTime = entries.getOrNull(2)?.bestTimeMs
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CarbonPanel),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, CarbonBorder, RoundedCornerShape(18.dp))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().border(1.dp, CarbonBorder, RoundedCornerShape(18.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Icon(Icons.Filled.Lock, contentDescription = "VIP locked", tint = ChampionshipGold, modifier = Modifier.size(40.dp))
+                Text("TOP 3 MONTHLY FINISH REQUIRED", style = MaterialTheme.typography.titleLarge, color = TitaniumWhite)
+                Text(
+                    text = "Your $monthKey Standing: $myRankText" +
+                        if (thirdPlaceTime != null) " • #3 Target: ${formatRaceTime(thirdPlaceTime)}" else "",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ElectricCyan
+                )
+                Text(
+                    text = "Break into the Monthly Tournament Top 3 to unlock direct messaging with the host and enter the exclusive Top-3 VIP Lounge.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onGoToTournament,
+                    colors = ButtonDefaults.buttonColors(containerColor = ChampionshipGold, contentColor = ObsidianAsphalt),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("vip_qualify_button")
                 ) {
-                    Icon(Icons.Filled.Lock, contentDescription = "VIP locked", tint = ChampionshipGold, modifier = Modifier.size(44.dp))
-                    Text("TOP 3 MONTHLY FINISH REQUIRED", style = MaterialTheme.typography.titleLarge, color = TitaniumWhite)
-                    Text(
-                        text = "Your $monthKey Standing: $myRankText" +
-                            if (thirdPlaceTime != null) " • #3 Target: ${formatRaceTime(thirdPlaceTime)}" else "",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ElectricCyan
-                    )
-                    Text(
-                        text = "Break into the Monthly Tournament Top 3 to unlock direct messaging with the host and enter the exclusive Top-3 VIP Lounge.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = onGoToTournament,
-                        colors = ButtonDefaults.buttonColors(containerColor = ChampionshipGold, contentColor = ObsidianAsphalt),
-                        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("vip_qualify_button")
-                    ) {
-                        Icon(Icons.Filled.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("QUALIFY IN TOURNAMENT", fontWeight = FontWeight.Bold)
-                    }
+                    Icon(Icons.Filled.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("QUALIFY IN TOURNAMENT", fontWeight = FontWeight.Bold)
                 }
             }
-            return
         }
+    }
 
-        // Unlocked VIP Tabs
+    @Composable
+    fun VipTabBar() {
         TabRow(
             selectedTabIndex = selectedTab,
             containerColor = CarbonPanel,
@@ -201,162 +207,276 @@ fun VipPaddockScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text(if (isHostUser) "HOST INBOX" else "MESSAGE HOST") },
+                text = { Text(if (isHostUser) "INBOX" else "HOST DM", maxLines = 1) },
                 icon = { Icon(Icons.Filled.MarkEmailRead, contentDescription = null, modifier = Modifier.size(18.dp)) }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("VIP LOUNGE") },
+                text = { Text("LOUNGE", maxLines = 1) },
                 icon = { Icon(Icons.Filled.Forum, contentDescription = null, modifier = Modifier.size(18.dp)) }
             )
         }
+    }
 
-        if (selectedTab == 0) {
-            // Host Thread Selector (if logged in as Host)
-            if (isHostUser) {
-                if (hostThreads.isEmpty()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = CarbonPanel),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().border(1.dp, CarbonBorder, RoundedCornerShape(14.dp))
-                    ) {
-                        Text(
-                            text = "No Top-3 VIP players have messaged you yet this season. Messages from #1–#3 qualifiers will appear here automatically.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(hostThreads, key = { it.playerId }) { thread ->
-                            FilterChip(
-                                selected = activeThreadPlayerId == thread.playerId,
-                                onClick = { onSelectVipThread(thread.playerId) },
-                                label = { Text("#${thread.rank} ${thread.playerName}") }
+    @Composable
+    fun DirectChatContent(feedModifier: Modifier) {
+        Box(modifier = feedModifier.fillMaxWidth()) {
+            when (directMessagesState) {
+                is UiState.Loading -> CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.align(Alignment.Center))
+                is UiState.Error -> Text(directMessagesState.message, color = MaterialTheme.colorScheme.error)
+                is UiState.Success -> {
+                    val msgs = directMessagesState.data
+                    if (msgs.isEmpty()) {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = ChampionshipGold, modifier = Modifier.size(36.dp))
+                            Text(
+                                text = if (isHostUser) "Select a Top-3 VIP thread to reply." else "Congratulations on Top $myVipRank! Send a direct VIP message to the Tournament Host below.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                }
-            }
-
-            // Direct Message List
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (directMessagesState) {
-                    is UiState.Loading -> CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.align(Alignment.Center))
-                    is UiState.Error -> Text(directMessagesState.message, color = MaterialTheme.colorScheme.error)
-                    is UiState.Success -> {
-                        val msgs = directMessagesState.data
-                        if (msgs.isEmpty()) {
-                            Column(
-                                modifier = Modifier.align(Alignment.Center).padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = ChampionshipGold, modifier = Modifier.size(36.dp))
-                                Text(
-                                    text = if (isHostUser) "Select a Top-3 VIP thread above to reply." else "Congratulations on Top $myVipRank! Send a direct VIP message to the Tournament Host below.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
+                            items(msgs, key = { it.id }) { msg ->
+                                val isMine = msg.senderId == currentUserId
+                                ChatBubble(
+                                    senderName = msg.senderName,
+                                    roleBadge = if (msg.senderRole == "host") "HOST" else "VIP",
+                                    body = msg.body,
+                                    isMine = isMine,
+                                    accent = if (msg.senderRole == "host") ChampionshipGold else ElectricCyan
                                 )
                             }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp)
-                            ) {
-                                items(msgs, key = { it.id }) { msg ->
-                                    val isMine = msg.senderId == currentUserId
-                                    ChatBubble(
-                                        senderName = msg.senderName,
-                                        roleBadge = if (msg.senderRole == "host") "HOST" else "VIP",
-                                        body = msg.body,
-                                        isMine = isMine,
-                                        accent = if (msg.senderRole == "host") ChampionshipGold else ElectricCyan
-                                    )
-                                }
-                            }
                         }
                     }
                 }
             }
+        }
 
-            // Message Composer
-            val targetThread = hostThreads.firstOrNull { it.playerId == activeThreadPlayerId }
-            val canComposeDm = !isHostUser || targetThread != null
-            if (canComposeDm) {
-                MessageComposer(
-                    value = draftMessage,
-                    placeholder = if (isHostUser) "Reply to ${targetThread?.playerName ?: "VIP"}..." else "Message Tournament Host...",
-                    onValueChange = { if (it.length <= 500) draftMessage = it },
-                    onSend = {
-                        val targetId = if (isHostUser) targetThread?.playerId.orEmpty() else currentUserId
-                        val targetName = if (isHostUser) targetThread?.playerName.orEmpty() else (profile?.racerName ?: "VIP Racer")
-                        val rank = if (isHostUser) (targetThread?.rank?.toInt() ?: 1) else (myVipRank ?: 1)
-                        if (targetId.isNotBlank() && draftMessage.isNotBlank()) {
-                            onSendDirectMessage(targetId, targetName, rank, draftMessage) {
-                                draftMessage = ""
-                            }
-                        }
-                    }
-                )
-            }
-        } else {
-            // Top-3 VIP Lounge Group Chat
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (loungeMessagesState) {
-                    is UiState.Loading -> CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.align(Alignment.Center))
-                    is UiState.Error -> Text(loungeMessagesState.message, color = MaterialTheme.colorScheme.error)
-                    is UiState.Success -> {
-                        val msgs = loungeMessagesState.data
-                        if (msgs.isEmpty()) {
-                            Column(
-                                modifier = Modifier.align(Alignment.Center).padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Filled.Forum, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(36.dp))
-                                Text(
-                                    text = "Welcome to the $monthKey Top-3 VIP Lounge! Chat with fellow podium leaders and the Host.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(vertical = 4.dp)
-                            ) {
-                                items(msgs, key = { it.id }) { msg ->
-                                    val isMine = msg.senderId == currentUserId
-                                    val badge = if (msg.senderRole == "host") "HOST" else "VIP #${msg.vipRank}"
-                                    ChatBubble(
-                                        senderName = msg.senderName,
-                                        roleBadge = badge,
-                                        body = msg.body,
-                                        isMine = isMine,
-                                        accent = if (msg.senderRole == "host") ChampionshipGold else HyperMagenta
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
+        val targetThread = hostThreads.firstOrNull { it.playerId == activeThreadPlayerId }
+        val canComposeDm = !isHostUser || targetThread != null
+        if (canComposeDm) {
             MessageComposer(
                 value = draftMessage,
-                placeholder = "Message Top-3 VIP Lounge...",
+                placeholder = if (isHostUser) "Reply to ${targetThread?.playerName ?: "VIP"}..." else "Message Tournament Host...",
                 onValueChange = { if (it.length <= 500) draftMessage = it },
                 onSend = {
-                    if (draftMessage.isNotBlank()) {
-                        onSendLoungeMessage(draftMessage) { draftMessage = "" }
+                    val targetId = if (isHostUser) targetThread?.playerId.orEmpty() else currentUserId
+                    val targetName = if (isHostUser) targetThread?.playerName.orEmpty() else (profile?.racerName ?: "VIP Racer")
+                    val rank = if (isHostUser) (targetThread?.rank?.toInt() ?: 1) else (myVipRank ?: 1)
+                    if (targetId.isNotBlank() && draftMessage.isNotBlank()) {
+                        onSendDirectMessage(targetId, targetName, rank, draftMessage) {
+                            draftMessage = ""
+                        }
                     }
                 }
             )
+        }
+    }
+
+    @Composable
+    fun LoungeChatContent(feedModifier: Modifier) {
+        Box(modifier = feedModifier.fillMaxWidth()) {
+            when (loungeMessagesState) {
+                is UiState.Loading -> CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.align(Alignment.Center))
+                is UiState.Error -> Text(loungeMessagesState.message, color = MaterialTheme.colorScheme.error)
+                is UiState.Success -> {
+                    val msgs = loungeMessagesState.data
+                    if (msgs.isEmpty()) {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.Forum, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(36.dp))
+                            Text(
+                                text = "Welcome to the $monthKey Top-3 VIP Lounge! Chat with fellow podium leaders and the Host.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
+                            items(msgs, key = { it.id }) { msg ->
+                                val isMine = msg.senderId == currentUserId
+                                val badge = if (msg.senderRole == "host") "HOST" else "VIP #${msg.vipRank}"
+                                ChatBubble(
+                                    senderName = msg.senderName,
+                                    roleBadge = badge,
+                                    body = msg.body,
+                                    isMine = isMine,
+                                    accent = if (msg.senderRole == "host") ChampionshipGold else HyperMagenta
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        MessageComposer(
+            value = draftMessage,
+            placeholder = "Message Top-3 VIP Lounge...",
+            onValueChange = { if (it.length <= 500) draftMessage = it },
+            onSend = {
+                if (draftMessage.isNotBlank()) {
+                    onSendLoungeMessage(draftMessage) { draftMessage = "" }
+                }
+            }
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth > maxHeight || maxWidth >= 600.dp
+
+        if (isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.38f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    VipBanner(compact = true)
+                    if (isUnlocked) {
+                        VipTabBar()
+                        if (selectedTab == 0 && isHostUser) {
+                            if (hostThreads.isEmpty()) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth().border(1.dp, CarbonBorder, RoundedCornerShape(14.dp))
+                                ) {
+                                    Text(
+                                        text = "No Top-3 VIP players have messaged you yet this season.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    hostThreads.forEach { thread ->
+                                        FilterChip(
+                                            selected = activeThreadPlayerId == thread.playerId,
+                                            onClick = { onSelectVipThread(thread.playerId) },
+                                            label = { Text("#${thread.rank} ${thread.playerName}") },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().border(1.dp, CarbonBorder, RoundedCornerShape(14.dp))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = if (selectedTab == 0) "DIRECT HOST CHANNEL" else "TOP-3 VIP LOUNGE",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = ChampionshipGold
+                                    )
+                                    Text(
+                                        text = if (selectedTab == 0) "Private encrypted channel with the monthly Apex Tournament Host." else "Group paddock feed shared by Top-3 seasonal podium holders.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(0.62f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (!isUnlocked) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LockedQualificationCard()
+                        }
+                    } else if (selectedTab == 0) {
+                        DirectChatContent(feedModifier = Modifier.weight(1f))
+                    } else {
+                        LoungeChatContent(feedModifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                VipBanner(compact = false)
+
+                if (!isUnlocked) {
+                    Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        LockedQualificationCard()
+                    }
+                } else {
+                    VipTabBar()
+                    if (selectedTab == 0) {
+                        if (isHostUser) {
+                            if (hostThreads.isEmpty()) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth().border(1.dp, CarbonBorder, RoundedCornerShape(14.dp))
+                                ) {
+                                    Text(
+                                        text = "No Top-3 VIP players have messaged you yet this season. Messages from #1–#3 qualifiers will appear here automatically.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            } else {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(hostThreads, key = { it.playerId }) { thread ->
+                                        FilterChip(
+                                            selected = activeThreadPlayerId == thread.playerId,
+                                            onClick = { onSelectVipThread(thread.playerId) },
+                                            label = { Text("#${thread.rank} ${thread.playerName}") }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        DirectChatContent(feedModifier = Modifier.weight(1f))
+                    } else {
+                        LoungeChatContent(feedModifier = Modifier.weight(1f))
+                    }
+                }
+            }
         }
     }
 }

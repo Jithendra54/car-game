@@ -61,6 +61,14 @@ class TrackWorld(val trackId: String) {
     private val segmentLengths: FloatArray
     val totalLength: Float
 
+    val minX: Float
+    val maxX: Float
+    val minZ: Float
+    val maxZ: Float
+    val spanX: Float
+    val spanZ: Float
+    val maxSpan: Float
+
     init {
         val controlPoints = when (trackId) {
             "skyline_loop" -> listOf(
@@ -129,6 +137,27 @@ class TrackWorld(val trackId: String) {
             accLen += len
         }
         totalLength = accLen.coerceAtLeast(1f)
+
+        var bMinX = Float.MAX_VALUE
+        var bMaxX = -Float.MAX_VALUE
+        var bMinZ = Float.MAX_VALUE
+        var bMaxZ = -Float.MAX_VALUE
+        for (p in splinePoints) {
+            if (p.x < bMinX) bMinX = p.x
+            if (p.x > bMaxX) bMaxX = p.x
+            if (p.z < bMinZ) bMinZ = p.z
+            if (p.z > bMaxZ) bMaxZ = p.z
+        }
+        if (splinePoints.isEmpty()) {
+            bMinX = 0f; bMaxX = 1f; bMinZ = 0f; bMaxZ = 1f
+        }
+        minX = bMinX
+        maxX = bMaxX
+        minZ = bMinZ
+        maxZ = bMaxZ
+        spanX = (bMaxX - bMinX).coerceAtLeast(1f)
+        spanZ = (bMaxZ - bMinZ).coerceAtLeast(1f)
+        maxSpan = maxOf(spanX, spanZ, 1f)
 
         // Mark Subway Underpass Tunnel segments & Street Intersection Crosswalks
         val n = splinePoints.size
@@ -222,10 +251,10 @@ class TrackWorld(val trackId: String) {
         }
 
         // 2. Second-row skyline towers for deep urban canyon backdrop
-        val minGx = (splinePoints.minOf { it.x } - 160f).toInt()
-        val maxGx = (splinePoints.maxOf { it.x } + 160f).toInt()
-        val minGz = (splinePoints.minOf { it.z } - 160f).toInt()
-        val maxGz = (splinePoints.maxOf { it.z } + 160f).toInt()
+        val minGx = (minX - 160f).toInt()
+        val maxGx = (maxX + 160f).toInt()
+        val minGz = (minZ - 160f).toInt()
+        val maxGz = (maxZ + 160f).toInt()
         for (gx in minGx..maxGx step 56) {
             for (gz in minGz..maxGz step 56) {
                 if (bList.size >= 118) break
@@ -417,6 +446,13 @@ class TrackWorld(val trackId: String) {
     }
 
     companion object {
+        private val worldCache = java.util.concurrent.ConcurrentHashMap<String, TrackWorld>()
+
+        fun peekCached(trackId: String): TrackWorld? = worldCache[trackId]
+
+        fun cached(trackId: String): TrackWorld =
+            worldCache.computeIfAbsent(trackId) { TrackWorld(it) }
+
         fun normalizeAngle(angle: Float): Float {
             var a = angle
             val twoPi = (2.0 * PI).toFloat()

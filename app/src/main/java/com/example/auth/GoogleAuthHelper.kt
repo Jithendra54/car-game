@@ -9,10 +9,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -235,7 +237,7 @@ fun AuthScreen(
         )
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -245,21 +247,11 @@ fun AuthScreen(
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-                .widthIn(max = 560.dp)
-                .align(Alignment.Center),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Hero Banner
+        val isWide = maxWidth > maxHeight || maxWidth >= 600.dp
+
+        val heroBanner: @Composable (Modifier) -> Unit = { heroMod ->
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(230.dp)
+                modifier = heroMod
                     .clip(RoundedCornerShape(22.dp))
                     .border(1.5.dp, Brush.linearGradient(listOf(ElectricCyan, HyperMagenta)), RoundedCornerShape(22.dp))
             ) {
@@ -281,7 +273,7 @@ fun AuthScreen(
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(18.dp)
+                        .padding(if (isWide) 16.dp else 18.dp)
                 ) {
                     Surface(
                         color = ElectricCyan.copy(alpha = 0.18f),
@@ -297,7 +289,7 @@ fun AuthScreen(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.app_name).uppercase(),
-                        style = MaterialTheme.typography.displayMedium,
+                        style = if (isWide) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
@@ -307,107 +299,162 @@ fun AuthScreen(
                     )
                 }
             }
+        }
 
-            // Feature Highlights
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CarbonPanel),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, CarbonBorder, RoundedCornerShape(18.dp))
+        val authActionColumn: @Composable (Modifier) -> Unit = { colMod ->
+            Column(
+                modifier = colMod,
+                verticalArrangement = Arrangement.spacedBy(if (isWide) 12.dp else 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, CarbonBorder, RoundedCornerShape(18.dp))
                 ) {
-                    FeatureRow(
-                        icon = Icons.Filled.Speed,
-                        tint = ElectricCyan,
-                        title = "3D OpenGL ES & Open-World Physics",
-                        detail = "Wet-asphalt neon shaders, slip-angle drifting, TouchDrive & Manual controls"
-                    )
-                    FeatureRow(
-                        icon = Icons.Filled.Tune,
-                        tint = HyperMagenta,
-                        title = "Custom Tuning Garage",
-                        detail = "Upgrade 6 hypercars, dial gear ratios, suspension, downforce & neon underglow"
-                    )
-                    FeatureRow(
-                        icon = Icons.Filled.EmojiEvents,
-                        tint = ChampionshipGold,
-                        title = "Multiplayer & Top-3 VIP Host Chat",
-                        detail = "Live multiplayer rooms, monthly tournament podium & direct VIP host inbox"
+                    Column(
+                        modifier = Modifier.padding(if (isWide) 14.dp else 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isWide) 10.dp else 12.dp)
+                    ) {
+                        FeatureRow(
+                            icon = Icons.Filled.Speed,
+                            tint = ElectricCyan,
+                            title = "3D OpenGL ES & Open-World Physics",
+                            detail = "Wet-asphalt neon shaders, slip-angle drifting, TouchDrive & Manual controls"
+                        )
+                        FeatureRow(
+                            icon = Icons.Filled.Tune,
+                            tint = HyperMagenta,
+                            title = "Custom Tuning Garage",
+                            detail = "Upgrade 6 hypercars, dial gear ratios, suspension, downforce & neon underglow"
+                        )
+                        FeatureRow(
+                            icon = Icons.Filled.EmojiEvents,
+                            tint = ChampionshipGold,
+                            title = "Multiplayer & Top-3 VIP Host Chat",
+                            detail = "Live multiplayer rooms, monthly tournament podium & direct VIP host inbox"
+                        )
+                    }
+                }
+
+                if (errorMessage != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = errorMessage!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        errorMessage = null
+                        isLoading = true
+                        onGoogleSignInClicked(
+                            context = context,
+                            credentialManager = credentialManager,
+                            onAuthSuccess = {
+                                isLoading = false
+                                onAuthSuccess()
+                            },
+                            onAuthError = { msg ->
+                                isLoading = false
+                                errorMessage = msg
+                            },
+                            scope = scope,
+                            onAuthCancelled = {
+                                isLoading = false
+                                errorMessage = "Sign-in was cancelled. Tap Sign in with Google to continue."
+                            }
+                        )
+                    },
+                    enabled = !isLoading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ElectricCyan,
+                        contentColor = ObsidianAsphalt
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("google_sign_in_button")
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = ObsidianAsphalt,
+                            strokeWidth = 2.5.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Bolt,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(R.string.sign_in_google),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 980.dp)
+                    .align(Alignment.Center)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                heroBanner(
+                    Modifier
+                        .weight(0.47f)
+                        .fillMaxHeight()
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(0.53f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    authActionColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                     )
                 }
             }
-
-            if (errorMessage != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = errorMessage!!,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            Button(
-                onClick = {
-                    errorMessage = null
-                    isLoading = true
-                    onGoogleSignInClicked(
-                        context = context,
-                        credentialManager = credentialManager,
-                        onAuthSuccess = {
-                            isLoading = false
-                            onAuthSuccess()
-                        },
-                        onAuthError = { msg ->
-                            isLoading = false
-                            errorMessage = msg
-                        },
-                        scope = scope,
-                        onAuthCancelled = {
-                            isLoading = false
-                            errorMessage = "Sign-in was cancelled. Tap Sign in with Google to continue."
-                        }
-                    )
-                },
-                enabled = !isLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ElectricCyan,
-                    contentColor = ObsidianAsphalt
-                ),
-                shape = RoundedCornerShape(14.dp),
+        } else {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("google_sign_in_button")
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .widthIn(max = 560.dp)
+                    .align(Alignment.Center),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = ObsidianAsphalt,
-                        strokeWidth = 2.5.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Bolt,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text = stringResource(R.string.sign_in_google),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                heroBanner(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(230.dp)
+                )
+                authActionColumn(Modifier.fillMaxWidth())
             }
         }
     }

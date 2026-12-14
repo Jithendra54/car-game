@@ -4,19 +4,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Flag
@@ -86,124 +92,121 @@ fun MultiplayerScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    @Composable
+    fun HeaderSection(compact: Boolean) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    "MULTIPLAYER GRID",
+                    style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                    color = TitaniumWhite
+                )
+                Text(
+                    "Real-time synced rooms • Live 3D opponent positions",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = { showCreateDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
+                modifier = Modifier.height(48.dp).testTag("create_lobby_button")
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("MULTIPLAYER GRID", style = MaterialTheme.typography.headlineLarge, color = TitaniumWhite)
-                    Text(
-                        "Real-time synced rooms • Live 3D opponent positions",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Button(
-                    onClick = { showCreateDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
-                    modifier = Modifier.height(48.dp).testTag("create_lobby_button")
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("HOST", style = MaterialTheme.typography.labelLarge)
-                }
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("HOST", style = MaterialTheme.typography.labelLarge)
             }
         }
+    }
 
-        // Active Staged Lobby Card
-        if (activeRace != null && activeRace.status != "finished") {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CarbonPanel),
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.5.dp, Brush.linearGradient(listOf(ElectricCyan, HyperMagenta)), RoundedCornerShape(18.dp))
+    @Composable
+    fun StagingLobbyCard(race: MultiplayerRace) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.5.dp, Brush.linearGradient(listOf(ElectricCyan, HyperMagenta)), RoundedCornerShape(18.dp))
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("STAGING LOBBY • ${race.status.uppercase()}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                        Text(race.roomName, style = MaterialTheme.typography.titleLarge, color = TitaniumWhite, maxLines = 1)
+                        Text(TrackCatalog.byId(race.trackId).name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Surface(color = CarbonElevated, shape = RoundedCornerShape(10.dp)) {
+                        Text(
+                            text = "${race.memberUids.size}/${race.maxPlayers}",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = ChampionshipGold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                activeRacers.forEach { racer ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CarbonElevated, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = racer.racerName + if (racer.userId == race.hostId) " (HOST)" else "",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TitaniumWhite
+                        )
+                        Text(
+                            text = if (racer.userId == currentUserId) "YOU • READY" else "READY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NeonEmerald
+                        )
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { onLeaveRace(race) },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("leave_lobby_button")
+                    ) {
+                        Text(if (race.hostId == currentUserId && race.status == "waiting") "CLOSE ROOM" else "LEAVE")
+                    }
+                    if (race.hostId == currentUserId && race.status == "waiting") {
+                        Button(
+                            onClick = { onStartRace(race.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = HyperMagenta, contentColor = TitaniumWhite),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("start_multiplayer_button")
                         ) {
-                            Column {
-                                Text("STAGING LOBBY • ${activeRace.status.uppercase()}", style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                                Text(activeRace.roomName, style = MaterialTheme.typography.titleLarge, color = TitaniumWhite)
-                                Text(TrackCatalog.byId(activeRace.trackId).name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Surface(color = CarbonElevated, shape = RoundedCornerShape(10.dp)) {
-                                Text(
-                                    text = "${activeRace.memberUids.size}/${activeRace.maxPlayers}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = ChampionshipGold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("START RACE", fontWeight = FontWeight.Bold)
                         }
-
-                        // Joined Racers
-                        activeRacers.forEach { racer ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(CarbonElevated, RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = racer.racerName + if (racer.userId == activeRace.hostId) " (HOST)" else "",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TitaniumWhite
-                                )
-                                Text(
-                                    text = if (racer.userId == currentUserId) "YOU • READY" else "READY",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NeonEmerald
-                                )
-                            }
-                        }
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(
-                                onClick = { onLeaveRace(activeRace) },
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("leave_lobby_button")
-                            ) {
-                                Text(if (activeRace.hostId == currentUserId && activeRace.status == "waiting") "CLOSE ROOM" else "LEAVE")
-                            }
-                            if (activeRace.hostId == currentUserId && activeRace.status == "waiting") {
-                                Button(
-                                    onClick = { onStartRace(activeRace.id) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = HyperMagenta, contentColor = TitaniumWhite),
-                                    modifier = Modifier.weight(1f).height(48.dp).testTag("start_multiplayer_button")
-                                ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("START RACE", fontWeight = FontWeight.Bold)
-                                }
-                            } else if (activeRace.status == "racing") {
-                                Button(
-                                    onClick = { onEnterLiveRace(activeRace) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
-                                    modifier = Modifier.weight(1f).height(48.dp)
-                                ) {
-                                    Text("ENTER GRID", fontWeight = FontWeight.Bold)
-                                }
-                            }
+                    } else if (race.status == "racing") {
+                        Button(
+                            onClick = { onEnterLiveRace(race) },
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("ENTER GRID", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
+    }
 
-        // Open Lobbies
+    fun LazyListScope.lobbiesAndHistorySection() {
         item {
             Text("OPEN RACE LOBBIES", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
         }
@@ -255,7 +258,7 @@ fun MultiplayerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(race.roomName, style = MaterialTheme.typography.titleMedium, color = TitaniumWhite)
                                     Text(
                                         text = "${TrackCatalog.byId(race.trackId).name} • Host: ${race.hostName}",
@@ -288,7 +291,6 @@ fun MultiplayerScreen(
             }
         }
 
-        // My Active / Recent Races
         val myRaces = (myRacesState as? UiState.Success)?.data.orEmpty()
         if (myRaces.isNotEmpty()) {
             item {
@@ -330,6 +332,72 @@ fun MultiplayerScreen(
         }
     }
 
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth > maxHeight || maxWidth >= 600.dp
+
+        if (isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HeaderSection(compact = true)
+                    if (activeRace != null && activeRace.status != "finished") {
+                        StagingLobbyCard(activeRace)
+                    } else {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().border(1.dp, CarbonBorder, RoundedCornerShape(16.dp))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("GRID STAGING READY", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                                Text(
+                                    "Host a private or public street lobby with up to 6 racers, or join an open grid on the right.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    lobbiesAndHistorySection()
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item { HeaderSection(compact = false) }
+                if (activeRace != null && activeRace.status != "finished") {
+                    item { StagingLobbyCard(activeRace) }
+                }
+                lobbiesAndHistorySection()
+            }
+        }
+    }
+
     if (showCreateDialog) {
         var roomName by remember { mutableStateOf("Neon Highway Showdown") }
         var selectedTrackId by remember { mutableStateOf(TrackCatalog.tracks.first().id) }
@@ -338,9 +406,13 @@ fun MultiplayerScreen(
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
             containerColor = CarbonPanel,
+            modifier = Modifier.widthIn(max = 560.dp),
             title = { Text("Host Multiplayer Race", color = TitaniumWhite) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     OutlinedTextField(
                         value = roomName,
                         onValueChange = { if (it.length <= 40) roomName = it },

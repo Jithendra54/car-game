@@ -1,7 +1,6 @@
 package com.example.game.gl
 
 import android.opengl.GLES30
-import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import com.example.data.model.CarCatalog
 import com.example.data.model.GarageCar
@@ -11,6 +10,8 @@ import com.example.game.AtmosphereController
 import com.example.game.AtmosphereState
 import com.example.game.ControlInputs
 import com.example.game.DriveCameraMode
+import com.example.game.EffectiveRenderProfile
+import com.example.game.GpuAutoTune
 import com.example.game.GraphicsQualityPreset
 import com.example.game.RaceHudSnapshot
 import com.example.game.TimeOfDayPreset
@@ -18,30 +19,20 @@ import com.example.game.TrackWorld
 import com.example.game.VehiclePhysicsEngine
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.tan
 
 class NeonRaceRenderer(
-    trackId: String,
+    val world: TrackWorld,
+    val physics: VehiclePhysicsEngine,
     private val playerCar: GarageCar,
-    spawnSlot: Int,
-    includeAiOpponents: Boolean,
     initialQuality: GraphicsQualityPreset = GraphicsQualityPreset.HIGH,
     initialTimeOfDay: TimeOfDayPreset = TimeOfDayPreset.LIVE_CYCLE,
     private val onHudUpdate: (RaceHudSnapshot) -> Unit,
     private val onMultiplayerSync: (RaceHudSnapshot) -> Unit
-) : GLSurfaceView.Renderer {
-
-    val world = TrackWorld(trackId)
-    val physics = VehiclePhysicsEngine(
-        world = world,
-        car = playerCar,
-        spawnSlot = spawnSlot,
-        includeAiOpponents = includeAiOpponents
-    )
+) : AdaptivePacingRenderer {
 
     @Volatile
     var currentInputs = ControlInputs(touchDriveEnabled = false)
@@ -51,6 +42,18 @@ class NeonRaceRenderer(
 
     @Volatile
     var qualityPreset: GraphicsQualityPreset = initialQuality
+
+    @Volatile
+    private var dynamicStepLevel: Int = 0
+
+    @Volatile
+    private var activeProfile: EffectiveRenderProfile =
+        GpuAutoTune.resolveProfile(initialQuality, isShowroom = false, dynamicStepLevel = 0)
+
+    private var avgFrameMs: Float = 16f
+    private var slowFrameStreak: Int = 0
+    private var fastFrameStreak: Int = 0
+    private var shadowFrameCounter: Int = 0
 
     @Volatile
     var timeOfDayPreset: TimeOfDayPreset = initialTimeOfDay
@@ -78,6 +81,7 @@ class NeonRaceRenderer(
     private lateinit var roadMesh: PbrGpuMesh
     private lateinit var envMesh: PbrGpuMesh
     private var builtPropStep: Int = -1
+    private var glInitialized = false
 
     private lateinit var playerChassisMesh: PbrGpuMesh
     private val catalogChassisMeshes = mutableMapOf<String, PbrGpuMesh>()
@@ -124,7 +128,43 @@ class NeonRaceRenderer(
     private var lookZ = 0f
     private var currentFov = 58f
 
+    override fun targetFrameIntervalMs(): Long = activeProfile.targetFrameIntervalMs
+
+    override fun minCompositorYieldMs(): Long = activeProfile.minCompositorYieldMs
+
+    override fun onFrameTiming(frameDurationMs: Long) {
+        avgFrameMs = avgFrameMs * 0.85f + frameDurationMs * 0.15f
+        val thresholdMs = if (dynamicStepLevel == 0) 34L else 54L
+        if (frameDurationMs > thresholdMs || avgFrameMs > thresholdMs + 4f) {
+            slowFrameStreak++
+            fastFrameStreak = 0
+            if (slowFrameStreak >= 12 && dynamicStepLevel < 2) {
+                dynamicStepLevel++
+                slowFrameStreak = 0
+                GpuAutoTune.markDynamicStepDownActive(true)
+            }
+        } else {
+            slowFrameStreak = 0
+            if (!GpuAutoTune.isSoftwareOrEmulatorGpu && dynamicStepLevel > 0 && frameDurationMs < 15L) {
+                fastFrameStreak++
+                if (fastFrameStreak >= 180) {
+                    dynamicStepLevel--
+                    fastFrameStreak = 0
+                    GpuAutoTune.markDynamicStepDownActive(dynamicStepLevel > 0)
+                }
+            } else {
+                fastFrameStreak = 0
+            }
+        }
+    }
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GpuAutoTune.detectFromGlRenderer(
+            GLES30.glGetString(GLES30.GL_RENDERER),
+            GLES30.glGetString(GLES30.GL_VENDOR)
+        )
+        activeProfile = GpuAutoTune.resolveProfile(qualityPreset, isShowroom = false, dynamicStepLevel = dynamicStepLevel)
+
         GLES30.glClearColor(0.02f, 0.03f, 0.06f, 1f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
@@ -140,22 +180,28 @@ class NeonRaceRenderer(
         fbos = PostProcessFbos()
 
         roadMesh = WorldGeometryBuilder.buildRoadMesh(world)
-        builtPropStep = qualityPreset.propDensityStep
+        builtPropStep = activeProfile.propDensityStep
         envMesh = WorldGeometryBuilder.buildEnvironmentMesh(world, builtPropStep)
 
         val pSpec = playerCar.spec()
         playerChassisMesh = HighPolyCarBuilder.buildCarChassisMesh(pSpec)
         catalogChassisMeshes.clear()
-        for (spec in CarCatalog.cars) {
-            catalogChassisMeshes[spec.id] = if (spec.id == pSpec.id) {
-                playerChassisMesh
-            } else {
-                HighPolyCarBuilder.buildCarChassisMesh(spec)
+        catalogChassisMeshes[pSpec.id] = playerChassisMesh
+
+        // Build chassis meshes only for cars participating in this race
+        for (ai in physics.aiOpponents) {
+            if (!catalogChassisMeshes.containsKey(ai.carId)) {
+                catalogChassisMeshes[ai.carId] = HighPolyCarBuilder.buildCarChassisMesh(CarCatalog.byId(ai.carId))
             }
         }
+
         val pRim = RimStyle.entries.firstOrNull { it.name == playerCar.rimStyle } ?: RimStyle.CARBON_AERO
         playerWheelMesh = HighPolyCarBuilder.buildWheelMesh(pRim)
-        rivalWheelMesh = HighPolyCarBuilder.buildWheelMesh(RimStyle.TITAN_SPLIT)
+        rivalWheelMesh = if (pRim == RimStyle.TITAN_SPLIT) {
+            playerWheelMesh
+        } else {
+            HighPolyCarBuilder.buildWheelMesh(RimStyle.TITAN_SPLIT)
+        }
         caliperMesh = HighPolyCarBuilder.buildBrakeCaliperMesh()
         contactShadowMesh = HighPolyCarBuilder.buildContactShadowMesh(pSpec.bodyWidth, pSpec.bodyLength)
         underglowMesh = HighPolyCarBuilder.buildUnderglowPlaneMesh(pSpec.bodyWidth, pSpec.bodyLength)
@@ -164,6 +210,7 @@ class NeonRaceRenderer(
         softParticleMesh = HighPolyCarBuilder.buildSoftParticleQuadMesh()
         sparkStreakMesh = HighPolyCarBuilder.buildSparkStreakMesh()
         skidQuadMesh = HighPolyCarBuilder.buildSkidQuadMesh()
+        glInitialized = true
 
         camX = physics.posX - sin(physics.yaw) * 7.8f
         camZ = physics.posZ + cos(physics.yaw) * 7.8f
@@ -174,10 +221,40 @@ class NeonRaceRenderer(
         lastFrameNanos = System.nanoTime()
     }
 
+    private fun chassisMeshForCarId(carId: String): PbrGpuMesh {
+        return catalogChassisMeshes.getOrPut(carId) {
+            HighPolyCarBuilder.buildCarChassisMesh(CarCatalog.byId(carId))
+        }
+    }
+
+    override fun onSurfaceDestroyed() {
+        if (!glInitialized) return
+        glInitialized = false
+        runCatching { fbos.release() }
+        runCatching { textures.release() }
+        runCatching { roadMesh.release() }
+        runCatching { envMesh.release() }
+        catalogChassisMeshes.values.distinct().forEach { mesh -> runCatching { mesh.release() } }
+        catalogChassisMeshes.clear()
+        runCatching { playerWheelMesh.release() }
+        if (rivalWheelMesh !== playerWheelMesh) {
+            runCatching { rivalWheelMesh.release() }
+        }
+        runCatching { caliperMesh.release() }
+        runCatching { contactShadowMesh.release() }
+        runCatching { underglowMesh.release() }
+        runCatching { nitroConeMesh.release() }
+        runCatching { machRingMesh.release() }
+        runCatching { softParticleMesh.release() }
+        runCatching { sparkStreakMesh.release() }
+        runCatching { skidQuadMesh.release() }
+    }
+
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         surfaceWidth = width.coerceAtLeast(1)
         surfaceHeight = height.coerceAtLeast(1)
-        fbos.ensureConfigured(surfaceWidth, surfaceHeight, qualityPreset)
+        activeProfile = GpuAutoTune.resolveProfile(qualityPreset, isShowroom = false, dynamicStepLevel = dynamicStepLevel)
+        fbos.ensureConfigured(surfaceWidth, surfaceHeight, activeProfile)
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -187,10 +264,11 @@ class NeonRaceRenderer(
         val dt = rawDt.coerceIn(0.001f, 0.05f)
         totalTimeSec += dt
 
-        val quality = qualityPreset
-        fbos.ensureConfigured(surfaceWidth, surfaceHeight, quality)
-        if (builtPropStep != quality.propDensityStep) {
-            builtPropStep = quality.propDensityStep
+        val profile = GpuAutoTune.resolveProfile(qualityPreset, isShowroom = false, dynamicStepLevel = dynamicStepLevel)
+        activeProfile = profile
+        fbos.ensureConfigured(surfaceWidth, surfaceHeight, profile)
+        if (builtPropStep != profile.propDensityStep) {
+            builtPropStep = profile.propDensityStep
             envMesh.release()
             envMesh = WorldGeometryBuilder.buildEnvironmentMesh(world, builtPropStep)
         }
@@ -213,33 +291,37 @@ class NeonRaceRenderer(
         Matrix.setLookAtM(viewMatrix, 0, camX, camY, camZ, lookX, lookY, lookZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        // 4. Shadow Pass
+        // 4. Shadow Pass (throttled on software/auto-tuned tiers)
         val shadowEnabled = fbos.shadowFbo != 0 && fbos.shadowSize > 0
         if (shadowEnabled) {
-            renderShadowPass(atmo)
+            val shouldUpdateShadow = shadowFrameCounter == 0 || (shadowFrameCounter % profile.shadowUpdateInterval == 0)
+            shadowFrameCounter++
+            if (shouldUpdateShadow) {
+                renderShadowPass(atmo, includeEnvironment = profile.use9TapPcfShadows)
+            }
         } else {
             Matrix.setIdentityM(lightVpMatrix, 0)
         }
 
         // 5. HDR Offscreen Scene Pass (with direct framebuffer fallback if offscreen FBO fails)
         val useOffscreen = fbos.hdrFbo != 0
-        renderHdrScenePass(atmo, aspect, shadowEnabled, quality, useOffscreen)
+        renderHdrScenePass(atmo, aspect, shadowEnabled, profile, useOffscreen)
 
         if (useOffscreen) {
             // 6. HDR Bloom Mip Blur Passes
-            val bloomReady = quality.bloomEnabled && fbos.bloomPingFbo != 0 && fbos.bloomPongFbo != 0
+            val bloomReady = profile.bloomEnabled && fbos.bloomPingFbo != 0 && fbos.bloomPongFbo != 0
             if (bloomReady) {
-                renderBloomPasses()
+                renderBloomPasses(profile.bloomBlurPasses)
             }
 
             // 7. Final Composite (FXAA + Radial Motion Blur + ACES Filmic Tone Mapping)
-            renderFinalComposite(atmo, quality, bloomReady)
+            renderFinalComposite(atmo, profile, bloomReady)
         }
 
         // 8. Dispatch HUD & Multiplayer Snapshots
         val remotes = remoteRacers
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastHudDispatchMs >= 45L) {
+        if (nowMs - lastHudDispatchMs >= 50L) {
             lastHudDispatchMs = nowMs
             val remoteProgress = remotes.map { (it.lap.toFloat() - 1f) + it.progress.toFloat() }
             onHudUpdate(physics.snapshot(inputs, remoteProgress))
@@ -264,37 +346,41 @@ class NeonRaceRenderer(
         val targetLookZ: Float
         val camLerp: Float
 
+        val isWide = surfaceWidth > surfaceHeight
         when (cameraMode) {
             DriveCameraMode.CHASE -> {
                 desiredFov = when {
-                    physics.isShockwave -> 74f
-                    physics.isNitroActive -> 66f
-                    else -> 56f + speedNorm * 7f
+                    physics.isShockwave -> if (isWide) 66f else 74f
+                    physics.isNitroActive -> if (isWide) 59f else 66f
+                    else -> (if (isWide) 51f else 56f) + speedNorm * (if (isWide) 6f else 7f)
                 }
-                val camDist = if (physics.isShockwave) 6.3f else 7.2f
+                val camDist = when {
+                    physics.isShockwave -> if (isWide) 5.8f else 6.3f
+                    else -> if (isWide) 6.6f else 7.2f
+                }
                 val camYaw = physics.yaw + physics.visualDriftSlipRad * 0.42f
                 desiredX = physics.posX - sin(camYaw) * camDist
                 desiredZ = physics.posZ + cos(camYaw) * camDist
-                desiredY = 2.45f - (if (physics.isShockwave) 0.18f else 0f)
+                desiredY = (if (isWide) 2.22f else 2.45f) - (if (physics.isShockwave) 0.18f else 0f)
                 targetLookX = physics.posX + fwdX * 7.5f
-                targetLookY = 0.95f
+                targetLookY = if (isWide) 1.08f else 0.95f
                 targetLookZ = physics.posZ + fwdZ * 7.5f
                 camLerp = (dt * 11f).coerceAtMost(1f)
             }
             DriveCameraMode.FAR_CHASE -> {
-                desiredFov = if (physics.isNitroActive) 68f else 60f
-                val camDist = 9.4f
+                desiredFov = if (isWide) (if (physics.isNitroActive) 62f else 54f) else (if (physics.isNitroActive) 68f else 60f)
+                val camDist = if (isWide) 8.4f else 9.4f
                 val camYaw = physics.yaw + physics.visualDriftSlipRad * 0.35f
                 desiredX = physics.posX - sin(camYaw) * camDist
                 desiredZ = physics.posZ + cos(camYaw) * camDist
-                desiredY = 3.25f
+                desiredY = if (isWide) 2.9f else 3.25f
                 targetLookX = physics.posX + fwdX * 8.5f
-                targetLookY = 1.05f
+                targetLookY = if (isWide) 1.15f else 1.05f
                 targetLookZ = physics.posZ + fwdZ * 8.5f
                 camLerp = (dt * 9.5f).coerceAtMost(1f)
             }
             DriveCameraMode.HOOD -> {
-                desiredFov = 68f + speedNorm * 6f
+                desiredFov = (if (isWide) 62f else 68f) + speedNorm * 6f
                 desiredX = physics.posX + fwdX * 0.55f
                 desiredZ = physics.posZ + fwdZ * 0.55f
                 desiredY = 1.18f
@@ -304,15 +390,15 @@ class NeonRaceRenderer(
                 camLerp = 1f
             }
             DriveCameraMode.CINEMATIC -> {
-                desiredFov = 50f
+                desiredFov = if (isWide) 46f else 50f
                 val orbitOffset = sin(totalTimeSec * 0.55f) * 0.48f
                 val camYaw = physics.yaw + orbitOffset
-                val camDist = 6.6f
+                val camDist = if (isWide) 6.0f else 6.6f
                 desiredX = physics.posX - sin(camYaw) * camDist
                 desiredZ = physics.posZ + cos(camYaw) * camDist
-                desiredY = 1.75f + cos(totalTimeSec * 0.8f) * 0.25f
+                desiredY = (if (isWide) 1.65f else 1.75f) + cos(totalTimeSec * 0.8f) * 0.22f
                 targetLookX = physics.posX + fwdX * 3.5f
-                targetLookY = 0.78f
+                targetLookY = if (isWide) 0.86f else 0.78f
                 targetLookZ = physics.posZ + fwdZ * 3.5f
                 camLerp = (dt * 7.5f).coerceAtMost(1f)
             }
@@ -329,7 +415,7 @@ class NeonRaceRenderer(
         lookZ += (targetLookZ - lookZ) * camLerp
     }
 
-    private fun renderShadowPass(atmo: AtmosphereState) {
+    private fun renderShadowPass(atmo: AtmosphereState, includeEnvironment: Boolean) {
         val fwdX = sin(physics.yaw)
         val fwdZ = -cos(physics.yaw)
         val focusX = physics.posX + fwdX * 16f
@@ -356,9 +442,11 @@ class NeonRaceRenderer(
 
         GLES30.glUseProgram(shadowProgram.programId)
 
-        // Environment & Road Barriers cast shadows
-        GLES30.glUniformMatrix4fv(shadowProgram.uLightMvp, 1, false, lightVpMatrix, 0)
-        envMesh.draw()
+        // Environment & Road Barriers cast shadows only when 9-tap hardware PCF tier is active
+        if (includeEnvironment) {
+            GLES30.glUniformMatrix4fv(shadowProgram.uLightMvp, 1, false, lightVpMatrix, 0)
+            envMesh.draw()
+        }
 
         // Player & Rival Cars cast crisp shadows
         drawCarShadow(
@@ -374,7 +462,7 @@ class NeonRaceRenderer(
         )
         for (ai in physics.aiOpponents) {
             val aiSpec = CarCatalog.byId(ai.carId)
-            val aiMesh = catalogChassisMeshes[aiSpec.id] ?: playerChassisMesh
+            val aiMesh = chassisMeshForCarId(aiSpec.id)
             drawCarShadow(
                 aiMesh,
                 rivalWheelMesh,
@@ -389,7 +477,7 @@ class NeonRaceRenderer(
         }
         for (remote in remoteRacers) {
             val rSpec = CarCatalog.byId(remote.carId)
-            val rMesh = catalogChassisMeshes[rSpec.id] ?: playerChassisMesh
+            val rMesh = chassisMeshForCarId(rSpec.id)
             drawCarShadow(
                 rMesh,
                 rivalWheelMesh,
@@ -442,7 +530,7 @@ class NeonRaceRenderer(
         atmo: AtmosphereState,
         aspect: Float,
         shadowEnabled: Boolean,
-        quality: GraphicsQualityPreset,
+        profile: EffectiveRenderProfile,
         useOffscreen: Boolean
     ) {
         if (useOffscreen) {
@@ -487,7 +575,8 @@ class NeonRaceRenderer(
         GLES30.glUniform3f(pbrProgram.uHeadlightDir, fwdX, -0.14f, fwdZ)
 
         GLES30.glUniform1f(pbrProgram.uShadowEnabled, if (shadowEnabled) 1f else 0f)
-        GLES30.glUniform1f(pbrProgram.uEnvQuality, quality.maxEnvReflections.toFloat())
+        GLES30.glUniform1f(pbrProgram.uShadowSamples, if (profile.use9TapPcfShadows) 9f else 1f)
+        GLES30.glUniform1f(pbrProgram.uEnvQuality, profile.maxEnvReflections.toFloat())
         GLES30.glUniform1f(pbrProgram.uAlphaMode, 0f)
 
         // Draw Environment & Road
@@ -556,7 +645,7 @@ class NeonRaceRenderer(
         // Draw AI Opponents with varied car models
         for (ai in physics.aiOpponents) {
             val aiSpec = CarCatalog.byId(ai.carId)
-            val aiMesh = catalogChassisMeshes[aiSpec.id] ?: playerChassisMesh
+            val aiMesh = chassisMeshForCarId(aiSpec.id)
             val aiRgb = HighPolyCarBuilder.parseHexColor(ai.paintHex)
             drawCar(
                 chassisMesh = aiMesh,
@@ -581,7 +670,7 @@ class NeonRaceRenderer(
         // Draw Live Remote Multiplayer Opponents
         for (remote in remoteRacers) {
             val rSpec = CarCatalog.byId(remote.carId)
-            val rMesh = catalogChassisMeshes[rSpec.id] ?: playerChassisMesh
+            val rMesh = chassisMeshForCarId(rSpec.id)
             val rRgb = HighPolyCarBuilder.parseHexColor(remote.paintHex)
             drawCar(
                 chassisMesh = rMesh,
@@ -908,10 +997,10 @@ class NeonRaceRenderer(
         // 4 Wheels + Stationary Brake Calipers
         GLES30.glUniform1f(pbrProgram.uUsePaintOverride, 0f)
         val wheelCoords = arrayOf(
-            floatArrayOf(-halfTrack, 0.35f, frontAxleZ, steerDeg),
-            floatArrayOf(halfTrack, 0.35f, frontAxleZ, steerDeg),
-            floatArrayOf(-halfTrack, 0.35f, rearAxleZ, 0f),
-            floatArrayOf(halfTrack, 0.35f, rearAxleZ, 0f)
+            floatArrayOf(-halfTrack, 0.355f, frontAxleZ, steerDeg),
+            floatArrayOf(halfTrack, 0.355f, frontAxleZ, steerDeg),
+            floatArrayOf(-halfTrack, 0.355f, rearAxleZ, 0f),
+            floatArrayOf(halfTrack, 0.355f, rearAxleZ, 0f)
         )
         for (wc in wheelCoords) {
             // Stationary caliper (steers with wheel, does NOT spin)
@@ -964,7 +1053,7 @@ class NeonRaceRenderer(
         mesh.draw()
     }
 
-    private fun renderBloomPasses() {
+    private fun renderBloomPasses(blurPasses: Int) {
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
 
@@ -978,11 +1067,11 @@ class NeonRaceRenderer(
         GLES30.glUniform1f(bloomThreshProgram.uThreshold, 1.05f)
         fbos.drawFullscreenQuad()
 
-        // 2. Two-Pass Separable Gaussian Blur Ping <-> Pong
+        // 2. Separable Gaussian Blur Ping <-> Pong
         GLES30.glUseProgram(blurProgram.programId)
         val texelW = 1f / fbos.bloomWidth.toFloat()
         val texelH = 1f / fbos.bloomHeight.toFloat()
-        repeat(2) {
+        repeat(blurPasses.coerceIn(1, 2)) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbos.bloomPongFbo)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fbos.bloomPingTex)
             GLES30.glUniform1i(blurProgram.uInputTex, 0)
@@ -997,7 +1086,7 @@ class NeonRaceRenderer(
         }
     }
 
-    private fun renderFinalComposite(atmo: AtmosphereState, quality: GraphicsQualityPreset, bloomReady: Boolean) {
+    private fun renderFinalComposite(atmo: AtmosphereState, profile: EffectiveRenderProfile, bloomReady: Boolean) {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
@@ -1022,7 +1111,7 @@ class NeonRaceRenderer(
         GLES30.glUniform1f(compositeProgram.uBloomStrength, if (bloomReady) 0.42f else 0f)
         GLES30.glUniform1f(compositeProgram.uExposure, atmo.exposure)
 
-        val speedBlur = if (quality.motionBlurEnabled) {
+        val speedBlur = if (profile.motionBlurEnabled) {
             val speedFrac = ((physics.forwardSpeedMps * 3.6f - 110f) / 280f).coerceIn(0f, 1f)
             val nitroBoost = if (physics.isShockwave) 0.45f else if (physics.isNitroActive) 0.22f else 0f
             (speedFrac * 0.85f + nitroBoost).coerceIn(0f, 1.25f)
@@ -1031,7 +1120,7 @@ class NeonRaceRenderer(
         GLES30.glUniform1f(compositeProgram.uMotionBlurAmount, speedBlur)
         GLES30.glUniform1f(compositeProgram.uDofStrength, 0f)
         GLES30.glUniform1f(compositeProgram.uDofFocusDepth, 0.9f)
-        GLES30.glUniform1f(compositeProgram.uFxaaEnabled, if (quality.fxaaEnabled) 1f else 0f)
+        GLES30.glUniform1f(compositeProgram.uFxaaEnabled, if (profile.fxaaEnabled) 1f else 0f)
 
         fbos.drawFullscreenQuad()
     }

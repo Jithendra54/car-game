@@ -11,16 +11,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -68,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,10 +119,12 @@ import com.example.ui.theme.NeonEmerald
 import com.example.ui.theme.ObsidianAsphalt
 import com.example.ui.theme.TitaniumWhite
 import com.example.viewmodel.UiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 private val PaintSwatches = listOf(
-    "#00F0FF", "#FF2A85", "#FFB800", "#00E676", "#7C4DFF", "#F4F7FF", "#FF3B5C", "#1E293B"
+    "#0F6B4E", "#CBD5E1", "#FF6A00", "#FF3B5C", "#FFB800", "#00F0FF", "#F4F7FF", "#1E293B"
 )
 
 private val UnderglowSwatches = listOf(
@@ -176,282 +183,293 @@ fun GarageScreen(
     var garageTab by remember { mutableIntStateOf(0) } // 0=Upgrades, 1=Tuning, 2=Visuals
     var showSettingsDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Header Bar
-        item {
+    val selectedTrack = TrackCatalog.byId(selectedTrackId)
+
+    @Composable
+    fun HeaderBar(compact: Boolean) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = profile?.racerName ?: "ApexRacer",
+                        style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                        color = TitaniumWhite,
+                        maxLines = 1
+                    )
+                    if (isHostUser) {
+                        Surface(color = ChampionshipGold.copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp)) {
+                            Text(
+                                text = "HOST",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ChampionshipGold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "${profile?.credits ?: 0} CR  •  ${profile?.totalWins ?: 0} WINS",
+                    style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                    color = ChampionshipGold
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(
+                    onClick = { showSettingsDialog = true },
+                    modifier = Modifier.size(48.dp).testTag("racer_settings_button")
+                ) {
+                    Icon(Icons.Filled.Tune, contentDescription = "Racer settings", tint = ElectricCyan)
+                }
+                IconButton(
+                    onClick = onSignOut,
+                    modifier = Modifier.size(48.dp).testTag("sign_out_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun TrackLaunchSection(compact: Boolean) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)) {
+            TrackMapPreviewCard(track = selectedTrack, compact = compact)
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(TrackCatalog.tracks) { track ->
+                    val isSelected = selectedTrackId == track.id
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { selectedTrackId = track.id },
+                        label = {
+                            Text(
+                                text = "${track.name} • ${if (track.isSprint) "SPRINT" else "${track.laps} LAPS"}",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ElectricCyan.copy(alpha = 0.22f),
+                            selectedLabelColor = ElectricCyan
+                        ),
+                        modifier = Modifier.testTag("track_chip_${track.id}")
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = profile?.racerName ?: "ApexRacer",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = TitaniumWhite
-                        )
-                        if (isHostUser) {
-                            Surface(color = ChampionshipGold.copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp)) {
-                                Text(
-                                    text = "HOST",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ChampionshipGold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = "${profile?.credits ?: 0} CR  •  ${profile?.totalWins ?: 0} WINS",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ChampionshipGold
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(
-                        onClick = { showSettingsDialog = true },
-                        modifier = Modifier.size(48.dp).testTag("racer_settings_button")
-                    ) {
-                        Icon(Icons.Filled.Tune, contentDescription = "Racer settings", tint = ElectricCyan)
-                    }
-                    IconButton(
-                        onClick = onSignOut,
-                        modifier = Modifier.size(48.dp).testTag("sign_out_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-
-        // Street Race Map Selector + Visual Map Preview + Quick Sprint / Street Circuit Launch
-        item {
-            val selectedTrack = TrackCatalog.byId(selectedTrackId)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TrackMapPreviewCard(track = selectedTrack)
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(TrackCatalog.tracks) { track ->
-                        val isSelected = selectedTrackId == track.id
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { selectedTrackId = track.id },
-                            label = {
-                                Text(
-                                    text = "${track.name} • ${if (track.isSprint) "SPRINT" else "${track.laps} LAPS"}",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ElectricCyan.copy(alpha = 0.22f),
-                                selectedLabelColor = ElectricCyan
-                            ),
-                            modifier = Modifier.testTag("track_chip_${track.id}")
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Button(
+                    onClick = { onLaunchStreetRace(selectedTrackId) },
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(if (compact) 48.dp else 54.dp)
+                        .testTag("launch_street_race_button")
                 ) {
-                    Button(
-                        onClick = { onLaunchStreetRace(selectedTrackId) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianAsphalt),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .testTag("launch_street_race_button")
-                    ) {
-                        Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("STREET RACE", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    }
-                    Button(
-                        onClick = { onLaunchStreetRace(TrackCatalog.defaultSprintTrack.id) },
-                        colors = ButtonDefaults.buttonColors(containerColor = HyperMagenta, contentColor = TitaniumWhite),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .testTag("launch_subway_sprint_button")
-                    ) {
-                        Icon(Icons.Filled.Speed, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("SUBWAY SPRINT", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    }
+                    Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("STREET RACE", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                Button(
+                    onClick = { onLaunchStreetRace(TrackCatalog.defaultSprintTrack.id) },
+                    colors = ButtonDefaults.buttonColors(containerColor = HyperMagenta, contentColor = TitaniumWhite),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(if (compact) 48.dp else 54.dp)
+                        .testTag("launch_subway_sprint_button")
+                ) {
+                    Icon(Icons.Filled.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("SUBWAY SPRINT", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
+    }
 
-        // Car Showcase Preview Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CarbonPanel),
-                shape = RoundedCornerShape(20.dp),
+    @Composable
+    fun CarShowcaseCard(modifier: Modifier = Modifier, compact: Boolean) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+            shape = RoundedCornerShape(18.dp),
+            modifier = modifier
+                .fillMaxWidth()
+                .border(
+                    1.5.dp,
+                    Brush.linearGradient(
+                        listOf(parseComposeColor(displayCar.paintHex), parseComposeColor(displayCar.underglowHex))
+                    ),
+                    RoundedCornerShape(18.dp)
+                )
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        1.5.dp,
-                        Brush.linearGradient(
-                            listOf(parseComposeColor(displayCar.paintHex), parseComposeColor(displayCar.underglowHex))
-                        ),
-                        RoundedCornerShape(20.dp)
-                    )
+                    .let { if (compact) it.fillMaxHeight() else it }
+                    .padding(if (compact) 12.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "${inspectedSpec.manufacturer} • ${inspectedSpec.tier.label}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = inspectedSpec.name,
+                            style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
+                            color = TitaniumWhite,
+                            maxLines = 1
+                        )
+                    }
+                    Surface(
+                        color = CarbonElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.border(1.dp, ChampionshipGold.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                     ) {
-                        Column {
-                            Text(
-                                text = "${inspectedSpec.manufacturer} • ${inspectedSpec.tier.label}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ElectricCyan
-                            )
-                            Text(
-                                text = inspectedSpec.name,
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = TitaniumWhite
-                            )
-                        }
-                        Surface(
-                            color = CarbonElevated,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.border(1.dp, ChampionshipGold.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                        Column(
+                            modifier = Modifier.padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 4.dp else 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("PR", style = MaterialTheme.typography.labelSmall, color = ChampionshipGold)
-                                Text("${displayCar.performanceRating()}", style = MaterialTheme.typography.titleLarge, color = TitaniumWhite)
-                            }
+                            Text("PR", style = MaterialTheme.typography.labelSmall, color = ChampionshipGold)
+                            Text("${displayCar.performanceRating()}", style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, color = TitaniumWhite)
                         }
                     }
+                }
 
-                    // Live Interactive 3D PBR Orbit Showroom
-                    ShowroomGLView(
-                        spec = inspectedSpec,
-                        paintHex = previewPaintHex,
-                        underglowHex = previewGlowHex,
-                        rimStyle = RimStyle.entries.firstOrNull { it.name == previewRimStyle } ?: RimStyle.CARBON_AERO,
-                        quality = graphicsSettings.quality,
-                        cameraPreset = cameraPreset,
-                        onSelectPreset = { cameraPreset = it }
-                    )
+                // Live Interactive 3D PBR Orbit Showroom
+                ShowroomGLView(
+                    spec = inspectedSpec,
+                    paintHex = previewPaintHex,
+                    underglowHex = previewGlowHex,
+                    rimStyle = RimStyle.entries.firstOrNull { it.name == previewRimStyle } ?: RimStyle.CARBON_AERO,
+                    quality = graphicsSettings.quality,
+                    cameraPreset = cameraPreset,
+                    onSelectPreset = { cameraPreset = it },
+                    modifier = if (compact) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
+                    viewportModifier = if (compact) Modifier.weight(1f).fillMaxWidth().heightIn(min = 128.dp) else Modifier.fillMaxWidth().height(232.dp)
+                )
 
-                    // Core Telemetry Summary
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                // Core Telemetry Summary
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    MiniSpec("TOP SPEED", "${displayCar.effectiveTopSpeedKmh().roundToInt()} KM/H")
+                    MiniSpec("ACCEL", "${(displayCar.effectiveAccel() * 100).roundToInt()}")
+                    MiniSpec("HANDLING", "${(displayCar.effectiveHandling() * 100).roundToInt()}")
+                    MiniSpec("NITRO", "${(displayCar.effectiveNitro() * 100).roundToInt()}")
+                }
+
+                // Equip / Unlock Button
+                val isEquipped = profile?.selectedCarId == inspectedSpec.id
+                if (ownedInspected != null) {
+                    Button(
+                        onClick = { onSelectOrUnlockCar(inspectedSpec.id) },
+                        enabled = !isEquipped,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isEquipped) NeonEmerald.copy(alpha = 0.25f) else ElectricCyan,
+                            contentColor = if (isEquipped) NeonEmerald else ObsidianAsphalt
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("equip_car_button")
                     ) {
-                        MiniSpec("TOP SPEED", "${displayCar.effectiveTopSpeedKmh().roundToInt()} KM/H")
-                        MiniSpec("ACCEL", "${(displayCar.effectiveAccel() * 100).roundToInt()}")
-                        MiniSpec("HANDLING", "${(displayCar.effectiveHandling() * 100).roundToInt()}")
-                        MiniSpec("NITRO", "${(displayCar.effectiveNitro() * 100).roundToInt()}")
+                        Icon(
+                            imageVector = if (isEquipped) Icons.Filled.Check else Icons.Filled.DirectionsCar,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isEquipped) "EQUIPPED FOR RACE" else "EQUIP VEHICLE", style = MaterialTheme.typography.labelLarge)
                     }
-
-                    // Equip / Unlock Button
-                    val isEquipped = profile?.selectedCarId == inspectedSpec.id
-                    if (ownedInspected != null) {
-                        Button(
-                            onClick = { onSelectOrUnlockCar(inspectedSpec.id) },
-                            enabled = !isEquipped,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isEquipped) NeonEmerald.copy(alpha = 0.25f) else ElectricCyan,
-                                contentColor = if (isEquipped) NeonEmerald else ObsidianAsphalt
-                            ),
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("equip_car_button")
-                        ) {
-                            Icon(
-                                imageVector = if (isEquipped) Icons.Filled.Check else Icons.Filled.DirectionsCar,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (isEquipped) "EQUIPPED FOR RACE" else "EQUIP VEHICLE", style = MaterialTheme.typography.labelLarge)
-                        }
-                    } else {
-                        val canAfford = (profile?.credits ?: 0L) >= inspectedSpec.unlockCost
-                        Button(
-                            onClick = { onSelectOrUnlockCar(inspectedSpec.id) },
-                            enabled = canAfford,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ChampionshipGold,
-                                contentColor = ObsidianAsphalt
-                            ),
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("unlock_car_button")
-                        ) {
-                            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (canAfford) "UNLOCK FOR ${inspectedSpec.unlockCost} CR" else "NEED ${inspectedSpec.unlockCost} CR",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
+                } else {
+                    val canAfford = (profile?.credits ?: 0L) >= inspectedSpec.unlockCost
+                    Button(
+                        onClick = { onSelectOrUnlockCar(inspectedSpec.id) },
+                        enabled = canAfford,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ChampionshipGold,
+                            contentColor = ObsidianAsphalt
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("unlock_car_button")
+                    ) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (canAfford) "UNLOCK FOR ${inspectedSpec.unlockCost} CR" else "NEED ${inspectedSpec.unlockCost} CR",
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 }
             }
         }
+    }
 
-        // Car Selector Carousel + Garage Lineup Photo Banner
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CarbonPanel),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(106.dp)
-                        .border(1.dp, CarbonBorder, RoundedCornerShape(16.dp))
-                        .testTag("car_lineup_photo_card")
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_car_lineup_1797265172042),
-                            contentDescription = "Apex Neon garage hypercar lineup photo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            ObsidianAsphalt.copy(alpha = 0.88f),
-                                            ObsidianAsphalt.copy(alpha = 0.35f),
-                                            Color.Transparent
-                                        )
+    @Composable
+    fun FleetLineupSection(compact: Boolean) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CarbonPanel),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (compact) 86.dp else 106.dp)
+                    .border(1.dp, CarbonBorder, RoundedCornerShape(16.dp))
+                    .testTag("car_lineup_photo_card")
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_car_lineup_1797265172042),
+                        contentDescription = "Apex Neon garage hypercar lineup photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        ObsidianAsphalt.copy(alpha = 0.88f),
+                                        ObsidianAsphalt.copy(alpha = 0.35f),
+                                        Color.Transparent
                                     )
                                 )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "6 HYPERCAR CHASSIS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan
                         )
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(horizontal = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "6 HYPERCAR CHASSIS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ElectricCyan
-                            )
-                            Text(
-                                text = "Midnight Fleet Lineup",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TitaniumWhite,
-                                fontWeight = FontWeight.Bold
-                            )
+                        Text(
+                            text = "Midnight Fleet Lineup",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TitaniumWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (!compact) {
                             Text(
                                 text = "Tap any chassis below to inspect 3D PBR body",
                                 style = MaterialTheme.typography.bodySmall,
@@ -460,9 +478,10 @@ fun GarageScreen(
                         }
                     }
                 }
+            }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(CarCatalog.cars) { spec ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(CarCatalog.cars) { spec ->
                     val owned = ownedCars.any { it.carId == spec.id }
                     val selected = inspectedCarId == spec.id
                     Surface(
@@ -479,84 +498,160 @@ fun GarageScreen(
                             .clickable { inspectedCarId = spec.id }
                             .testTag("car_card_${spec.id}")
                     ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(spec.tier.label, style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
-                                Text(spec.name, style = MaterialTheme.typography.titleMedium, color = TitaniumWhite, maxLines = 1)
-                                Text(
-                                    text = if (owned) "OWNED" else "${spec.unlockCost} CR",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (owned) NeonEmerald else ChampionshipGold
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(spec.tier.label, style = MaterialTheme.typography.labelSmall, color = ElectricCyan)
+                            Text(spec.name, style = MaterialTheme.typography.titleMedium, color = TitaniumWhite, maxLines = 1)
+                            Text(
+                                text = if (owned) "OWNED" else "${spec.unlockCost} CR",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (owned) NeonEmerald else ChampionshipGold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun CustomizationTabBar() {
+        TabRow(
+            selectedTabIndex = garageTab,
+            containerColor = CarbonPanel,
+            contentColor = ElectricCyan,
+            modifier = Modifier.clip(RoundedCornerShape(14.dp))
+        ) {
+            Tab(
+                selected = garageTab == 0,
+                onClick = { garageTab = 0 },
+                text = { Text("UPGRADES") },
+                icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            )
+            Tab(
+                selected = garageTab == 1,
+                onClick = { garageTab = 1 },
+                text = { Text("TUNING") },
+                icon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            )
+            Tab(
+                selected = garageTab == 2,
+                onClick = { garageTab = 2 },
+                text = { Text("VISUALS") },
+                icon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            )
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth > maxHeight || maxWidth >= 600.dp
+
+        if (isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Left Pane: Racer Header + Live 3D PBR Showroom
+                Column(
+                    modifier = Modifier
+                        .weight(0.47f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HeaderBar(compact = true)
+                    CarShowcaseCard(
+                        modifier = Modifier.weight(1f),
+                        compact = true
+                    )
+                }
+
+                // Right Pane: Scrollable Street Tracks, Car Fleet, Upgrades/Tuning/Visuals
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.53f)
+                        .fillMaxHeight(),
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item { TrackLaunchSection(compact = true) }
+                    item { FleetLineupSection(compact = true) }
+                    if (ownedInspected != null) {
+                        item { CustomizationTabBar() }
+                        when (garageTab) {
+                            0 -> item {
+                                UpgradePanel(
+                                    car = ownedInspected,
+                                    credits = profile?.credits ?: 0L,
+                                    onUpgrade = { statKey -> onUpgradeStat(ownedInspected, statKey) }
+                                )
+                            }
+                            1 -> item {
+                                TuningPanel(
+                                    car = ownedInspected,
+                                    onSaveTuning = { gear, susp, drift, aero ->
+                                        onSaveTuning(ownedInspected.carId, gear, susp, drift, aero)
+                                    }
+                                )
+                            }
+                            2 -> item {
+                                VisualsPanel(
+                                    paintHex = previewPaintHex,
+                                    glowHex = previewGlowHex,
+                                    rim = previewRimStyle,
+                                    onPaintChanged = { previewPaintHex = it },
+                                    onGlowChanged = { previewGlowHex = it },
+                                    onRimChanged = { previewRimStyle = it },
+                                    onSaveVisuals = {
+                                        onSaveVisuals(ownedInspected.carId, previewPaintHex, previewGlowHex, previewRimStyle)
+                                    }
                                 )
                             }
                         }
                     }
                 }
             }
-        }
-
-        // Garage Customization Tabs (Upgrades / Tuning / Visuals)
-        if (ownedInspected != null) {
-            item {
-                TabRow(
-                    selectedTabIndex = garageTab,
-                    containerColor = CarbonPanel,
-                    contentColor = ElectricCyan,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp))
-                ) {
-                    Tab(
-                        selected = garageTab == 0,
-                        onClick = { garageTab = 0 },
-                        text = { Text("UPGRADES") },
-                        icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    Tab(
-                        selected = garageTab == 1,
-                        onClick = { garageTab = 1 },
-                        text = { Text("TUNING") },
-                        icon = { Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    Tab(
-                        selected = garageTab == 2,
-                        onClick = { garageTab = 2 },
-                        text = { Text("VISUALS") },
-                        icon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                }
-            }
-
-            when (garageTab) {
-                0 -> {
-                    item {
-                        UpgradePanel(
-                            car = ownedInspected,
-                            credits = profile?.credits ?: 0L,
-                            onUpgrade = { statKey -> onUpgradeStat(ownedInspected, statKey) }
-                        )
-                    }
-                }
-                1 -> {
-                    item {
-                        TuningPanel(
-                            car = ownedInspected,
-                            onSaveTuning = { gear, susp, drift, aero ->
-                                onSaveTuning(ownedInspected.carId, gear, susp, drift, aero)
-                            }
-                        )
-                    }
-                }
-                2 -> {
-                    item {
-                        VisualsPanel(
-                            paintHex = previewPaintHex,
-                            glowHex = previewGlowHex,
-                            rim = previewRimStyle,
-                            onPaintChanged = { previewPaintHex = it },
-                            onGlowChanged = { previewGlowHex = it },
-                            onRimChanged = { previewRimStyle = it },
-                            onSaveVisuals = {
-                                onSaveVisuals(ownedInspected.carId, previewPaintHex, previewGlowHex, previewRimStyle)
-                            }
-                        )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item { HeaderBar(compact = false) }
+                item { TrackLaunchSection(compact = false) }
+                item { CarShowcaseCard(compact = false) }
+                item { FleetLineupSection(compact = false) }
+                if (ownedInspected != null) {
+                    item { CustomizationTabBar() }
+                    when (garageTab) {
+                        0 -> item {
+                            UpgradePanel(
+                                car = ownedInspected,
+                                credits = profile?.credits ?: 0L,
+                                onUpgrade = { statKey -> onUpgradeStat(ownedInspected, statKey) }
+                            )
+                        }
+                        1 -> item {
+                            TuningPanel(
+                                car = ownedInspected,
+                                onSaveTuning = { gear, susp, drift, aero ->
+                                    onSaveTuning(ownedInspected.carId, gear, susp, drift, aero)
+                                }
+                            )
+                        }
+                        2 -> item {
+                            VisualsPanel(
+                                paintHex = previewPaintHex,
+                                glowHex = previewGlowHex,
+                                rim = previewRimStyle,
+                                onPaintChanged = { previewPaintHex = it },
+                                onGlowChanged = { previewGlowHex = it },
+                                onRimChanged = { previewRimStyle = it },
+                                onSaveVisuals = {
+                                    onSaveVisuals(ownedInspected.carId, previewPaintHex, previewGlowHex, previewRimStyle)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -569,6 +664,7 @@ fun GarageScreen(
         AlertDialog(
             onDismissRequest = { showSettingsDialog = false },
             containerColor = CarbonPanel,
+            modifier = Modifier.widthIn(max = 560.dp),
             title = { Text("Racer & Graphics Settings", color = TitaniumWhite) },
             text = {
                 Column(
@@ -819,8 +915,8 @@ private fun VisualsPanel(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Body Metallic Paint", style = MaterialTheme.typography.titleMedium, color = TitaniumWhite)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PaintSwatches.forEach { hex ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(PaintSwatches) { hex ->
                     val col = parseComposeColor(hex)
                     Box(
                         modifier = Modifier
@@ -838,8 +934,8 @@ private fun VisualsPanel(
             }
 
             Text("Neon Underglow", style = MaterialTheme.typography.titleMedium, color = TitaniumWhite)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                UnderglowSwatches.forEach { hex ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(UnderglowSwatches) { hex ->
                     val col = parseComposeColor(hex)
                     Box(
                         modifier = Modifier
@@ -890,7 +986,11 @@ private fun ShowroomGLView(
     rimStyle: RimStyle,
     quality: GraphicsQualityPreset,
     cameraPreset: ShowroomCameraPreset,
-    onSelectPreset: (ShowroomCameraPreset) -> Unit
+    onSelectPreset: (ShowroomCameraPreset) -> Unit,
+    modifier: Modifier = Modifier,
+    viewportModifier: Modifier = Modifier
+        .fillMaxWidth()
+        .height(232.dp)
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val renderer = remember {
@@ -923,14 +1023,18 @@ private fun ShowroomGLView(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            glViewRef?.onPause()
+        }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(232.dp)
+            modifier = viewportModifier
                 .clip(RoundedCornerShape(16.dp))
                 .background(ObsidianAsphalt)
                 .pointerInput(Unit) {
@@ -995,14 +1099,23 @@ private fun ShowroomGLView(
 }
 
 @Composable
-private fun TrackMapPreviewCard(track: TrackSpec) {
-    val world = remember(track.id) { TrackWorld(track.id) }
+private fun TrackMapPreviewCard(track: TrackSpec, compact: Boolean = false) {
+    val world by produceState<TrackWorld?>(
+        initialValue = TrackWorld.peekCached(track.id),
+        key1 = track.id
+    ) {
+        if (value == null) {
+            value = withContext(Dispatchers.Default) { TrackWorld.cached(track.id) }
+        }
+    }
+    var cachedRouteKey by remember(track.id) { mutableStateOf("") }
+    val cachedRoutePath = remember(track.id) { Path() }
     Card(
         colors = CardDefaults.cardColors(containerColor = CarbonPanel),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(if (compact) 124.dp else 148.dp)
             .border(1.dp, ElectricCyan.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
             .testTag("track_map_preview_card")
     ) {
@@ -1076,60 +1189,64 @@ private fun TrackMapPreviewCard(track: TrackSpec) {
                         .border(1.dp, ElectricCyan.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                         .padding(10.dp)
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val pts = world.splinePoints
-                        if (pts.size >= 2) {
-                            val minX = pts.minOf { it.x }
-                            val maxX = pts.maxOf { it.x }
-                            val minZ = pts.minOf { it.z }
-                            val maxZ = pts.maxOf { it.z }
-                            val spanX = (maxX - minX).coerceAtLeast(1f)
-                            val spanZ = (maxZ - minZ).coerceAtLeast(1f)
-                            val scale = minOf(size.width / spanX, size.height / spanZ) * 0.88f
-                            val offX = (size.width - spanX * scale) * 0.5f - minX * scale
-                            val offY = (size.height - spanZ * scale) * 0.5f - minZ * scale
+                    val loadedWorld = world
+                    if (loadedWorld != null) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val pts = loadedWorld.splinePoints
+                            if (pts.size >= 2) {
+                                val minX = loadedWorld.minX
+                                val minZ = loadedWorld.minZ
+                                val spanX = loadedWorld.spanX
+                                val spanZ = loadedWorld.spanZ
+                                val scale = minOf(size.width / spanX, size.height / spanZ) * 0.88f
+                                val offX = (size.width - spanX * scale) * 0.5f - minX * scale
+                                val offY = (size.height - spanZ * scale) * 0.5f - minZ * scale
 
-                            val routePath = Path().apply {
-                                pts.forEachIndexed { idx, p ->
-                                    val px = p.x * scale + offX
-                                    val py = p.z * scale + offY
-                                    if (idx == 0) moveTo(px, py) else lineTo(px, py)
+                                val routeKey = "${loadedWorld.trackId}:${size.width.toInt()}x${size.height.toInt()}"
+                                if (cachedRouteKey != routeKey) {
+                                    cachedRoutePath.reset()
+                                    pts.forEachIndexed { idx, p ->
+                                        val px = p.x * scale + offX
+                                        val py = p.z * scale + offY
+                                        if (idx == 0) cachedRoutePath.moveTo(px, py) else cachedRoutePath.lineTo(px, py)
+                                    }
+                                    if (loadedWorld.isClosedLoop) cachedRoutePath.close()
+                                    cachedRouteKey = routeKey
                                 }
-                                if (world.isClosedLoop) close()
-                            }
-                            drawPath(
-                                path = routePath,
-                                color = ElectricCyan.copy(alpha = 0.35f),
-                                style = Stroke(width = 8f, cap = StrokeCap.Round)
-                            )
-                            drawPath(
-                                path = routePath,
-                                color = ElectricCyan,
-                                style = Stroke(width = 3.5f, cap = StrokeCap.Round)
-                            )
+                                drawPath(
+                                    path = cachedRoutePath,
+                                    color = ElectricCyan.copy(alpha = 0.35f),
+                                    style = Stroke(width = 8f, cap = StrokeCap.Round)
+                                )
+                                drawPath(
+                                    path = cachedRoutePath,
+                                    color = ElectricCyan,
+                                    style = Stroke(width = 3.5f, cap = StrokeCap.Round)
+                                )
 
-                            // Highlight subway underpass tunnel segments in magenta
-                            for (i in 0 until pts.size - 1) {
-                                if (world.tunnelMask[i]) {
-                                    val a = pts[i]
-                                    val b = pts[i + 1]
-                                    drawLine(
-                                        color = HyperMagenta,
-                                        start = Offset(a.x * scale + offX, a.z * scale + offY),
-                                        end = Offset(b.x * scale + offX, b.z * scale + offY),
-                                        strokeWidth = 4.5f,
-                                        cap = StrokeCap.Round
-                                    )
+                                // Highlight subway underpass tunnel segments in magenta
+                                for (i in 0 until pts.size - 1) {
+                                    if (loadedWorld.tunnelMask[i]) {
+                                        val a = pts[i]
+                                        val b = pts[i + 1]
+                                        drawLine(
+                                            color = HyperMagenta,
+                                            start = Offset(a.x * scale + offX, a.z * scale + offY),
+                                            end = Offset(b.x * scale + offX, b.z * scale + offY),
+                                            strokeWidth = 4.5f,
+                                            cap = StrokeCap.Round
+                                        )
+                                    }
                                 }
-                            }
 
-                            // Start / Finish Marker
-                            val start = pts.first()
-                            drawCircle(
-                                color = ChampionshipGold,
-                                radius = 5.5f,
-                                center = Offset(start.x * scale + offX, start.z * scale + offY)
-                            )
+                                // Start / Finish Marker
+                                val start = pts.first()
+                                drawCircle(
+                                    color = ChampionshipGold,
+                                    radius = 5.5f,
+                                    center = Offset(start.x * scale + offX, start.z * scale + offY)
+                                )
+                            }
                         }
                     }
                 }
