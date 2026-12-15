@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -63,9 +62,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.auth.AuthScreen
 import com.example.auth.authStateFlow
-import com.example.auth.signOut
 import com.example.data.ApexRepository
 import com.example.data.model.GarageCar
 import com.example.data.model.TrackCatalog
@@ -94,6 +91,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
 
 const val ROUTE_GARAGE = "garage"
 const val ROUTE_MULTIPLAYER = "multiplayer"
@@ -140,9 +138,32 @@ fun AppNavigation() {
     val auth = Firebase.auth
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
+    var guestAuthError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(user) {
+        if (user == null) {
+            guestAuthError = null
+            try {
+                auth.signInAnonymously().await()
+            } catch (error: Exception) {
+                guestAuthError = error.localizedMessage
+                    ?: "Guest mode could not start. Enable Anonymous sign-in in Firebase Authentication."
+            }
+        }
+    }
 
     if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianAsphalt),
+            contentAlignment = androidx.compose.ui.Alignment.Center
+        ) {
+            Text(
+                text = guestAuthError ?: "Starting Apex Neon…",
+                color = ElectricCyan
+            )
+        }
     } else {
         key(user.uid) {
             ApexMainShell(currentUserId = user.uid)
@@ -154,7 +175,6 @@ fun AppNavigation() {
 fun ApexMainShell(currentUserId: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val graphicsPrefsRepo = remember(context) { GraphicsPreferencesRepository(context) }
     val graphicsSettings by graphicsPrefsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = GraphicsSettingsState())
     val soundEngine = remember(context) { CarSoundEngine(context) }
@@ -406,7 +426,7 @@ fun ApexMainShell(currentUserId: String) {
                                     )
                                 },
                                 onSignOut = {
-                                    signOut(credentialManager, scope)
+                                    Firebase.auth.signOut()
                                 }
                             )
                         }
