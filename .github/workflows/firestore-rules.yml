@@ -1,0 +1,43 @@
+name: Firestore Rules Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+      - master
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: Validate Firestore security rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install rules test dependencies
+        run: npm install --no-save --no-package-lock firebase firebase-tools @firebase/rules-unit-testing
+
+      - name: Run Firestore emulator tests
+        env:
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8085
+          GCP_PROJECT: demo-apex-neon
+        run: npx firebase emulators:exec --only firestore --project demo-apex-neon "node --test firestore.test.js"
