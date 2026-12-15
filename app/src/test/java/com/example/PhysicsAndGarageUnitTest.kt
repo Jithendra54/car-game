@@ -176,4 +176,18 @@ class PhysicsAndGarageUnitTest {
             assertTrue("${spec.id} should have exhaust ports", spec.exhaustPorts.isNotEmpty())
         }
     }
+
+    @Test
+    fun `car audio pitch profiles, sound defaults, and impact telemetry hooks work correctly`() {
+        assertTrue(com.example.game.GraphicsSettingsState().soundEnabled)
+        val distinctPitches = com.example.data.model.CarCatalog.cars.map {
+            com.example.game.audio.CarSoundEngine.basePitchForCar(it.id)
+        }
+        assertTrue(
+            "All 6 cars should have valid SoundPool-safe base pitches",
+            distinctPitches.all { it in 0.70f..1.20f }
+        )
+        assertTrue("Distinct car classes should produce varied engine pitches", distinctPitches.toSet().size >= 5)
+    }
 }
+

@@ -86,6 +86,8 @@ data class RaceHudSnapshot(
     val yaw: Float = 0f,
     val bannerMessage: String? = null,
     val bonusCreditsEarned: Int = 0,
+    val lastImpactTimeMs: Long = -1L,
+    val lastImpactStrength: Float = 0f,
     val finished: Boolean = false,
     val finishTimeMs: Long = 0L
 )
@@ -145,6 +147,8 @@ class VehiclePhysicsEngine(
     private var bannerText: String? = null
     private var bannerTimerSec: Float = 0f
     var bonusCreditsEarned: Int = 0
+    private var lastImpactTimeMs: Long = -1L
+    private var lastImpactStrength: Float = 0f
     private val padCooldowns = mutableMapOf<Int, Float>()
 
     // AI Opponents with varied 3D hypercar models
@@ -374,6 +378,10 @@ class VehiclePhysicsEngine(
                 velZ -= postRoad.normalZ * normalVel * 1.25f
                 velX *= 0.88f
                 velZ *= 0.88f
+                if (abs(normalVel) > 3.5f) {
+                    lastImpactTimeMs = elapsedMs
+                    lastImpactStrength = (abs(normalVel) / 18f).coerceIn(0.25f, 1.0f)
+                }
                 spawnParticle(posX, 0.4f, posZ, -postRoad.normalX * 6f, 3.5f, -postRoad.normalZ * 6f, 0.35f, 0.45f, 2)
                 spawnParticle(posX, 0.5f, posZ, -postRoad.normalX * 4f, 4.5f, -postRoad.normalZ * 4f, 0.30f, 0.40f, 2)
             }
@@ -582,6 +590,8 @@ class VehiclePhysicsEngine(
                     posZ += pushZ * (2.6f - dist) * 0.6f
                     velX += pushX * 5f
                     velZ += pushZ * 5f
+                    lastImpactTimeMs = elapsedMs
+                    lastImpactStrength = 0.72f
                     spawnParticle((posX + ai.x) * 0.5f, 0.6f, (posZ + ai.z) * 0.5f, pushX * 4f, 3f, pushZ * 4f, 0.3f, 0.45f, 2)
                 }
             }
@@ -703,6 +713,8 @@ class VehiclePhysicsEngine(
             yaw = yaw,
             bannerMessage = bannerText,
             bonusCreditsEarned = bonusCreditsEarned,
+            lastImpactTimeMs = lastImpactTimeMs,
+            lastImpactStrength = lastImpactStrength,
             finished = finished,
             finishTimeMs = finishTimeMs
         )

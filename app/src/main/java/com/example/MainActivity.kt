@@ -71,6 +71,7 @@ import com.example.data.model.GarageCar
 import com.example.data.model.TrackCatalog
 import com.example.game.GraphicsPreferencesRepository
 import com.example.game.GraphicsSettingsState
+import com.example.game.audio.CarSoundEngine
 import com.example.game.gl.prewarmPbrTextures
 import com.example.ui.screens.DriveLaunchConfig
 import com.example.ui.screens.DriveScreen
@@ -156,6 +157,13 @@ fun ApexMainShell(currentUserId: String) {
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val graphicsPrefsRepo = remember(context) { GraphicsPreferencesRepository(context) }
     val graphicsSettings by graphicsPrefsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = GraphicsSettingsState())
+    val soundEngine = remember(context) { CarSoundEngine(context) }
+    LaunchedEffect(graphicsSettings.soundEnabled) {
+        soundEngine.enabled = graphicsSettings.soundEnabled
+    }
+    DisposableEffect(soundEngine) {
+        onDispose { soundEngine.release() }
+    }
 
     val viewModel: ApexViewModel = viewModel(
         key = currentUserId,
@@ -240,8 +248,10 @@ fun ApexMainShell(currentUserId: String) {
             car = equippedCar,
             initialTouchDrive = profile?.touchDriveDefault ?: false,
             graphicsSettings = graphicsSettings,
+            soundEngine = soundEngine,
             onSelectQuality = { q -> scope.launch { graphicsPrefsRepo.setQuality(q) } },
             onSelectTimeOfDay = { t -> scope.launch { graphicsPrefsRepo.setTimeOfDay(t) } },
+            onToggleSound = { enabled -> scope.launch { graphicsPrefsRepo.setSoundEnabled(enabled) } },
             currentUserId = currentUserId,
             remoteRacers = activeRacers,
             onSyncTelemetry = { race, snap ->
@@ -379,14 +389,17 @@ fun ApexMainShell(currentUserId: String) {
                                 garageState = garageState,
                                 isHostUser = viewModel.isHostUser,
                                 graphicsSettings = graphicsSettings,
+                                soundEngine = soundEngine,
                                 onSelectQuality = { q -> scope.launch { graphicsPrefsRepo.setQuality(q) } },
                                 onSelectTimeOfDay = { t -> scope.launch { graphicsPrefsRepo.setTimeOfDay(t) } },
+                                onToggleSound = { enabled -> scope.launch { graphicsPrefsRepo.setSoundEnabled(enabled) } },
                                 onSelectOrUnlockCar = viewModel::selectOrUnlockCar,
                                 onUpgradeStat = viewModel::upgradeCarStat,
                                 onSaveTuning = viewModel::saveCarTuning,
                                 onSaveVisuals = viewModel::saveCarVisuals,
                                 onUpdateSettings = viewModel::updateRacerSettings,
                                 onLaunchStreetRace = { trackId ->
+                                    soundEngine.stopShowroomRev()
                                     activeDriveConfig = DriveLaunchConfig(
                                         trackId = trackId,
                                         isTournament = false
@@ -413,12 +426,13 @@ fun ApexMainShell(currentUserId: String) {
                                 onStartRace = viewModel::startMultiplayerRace,
                                 onLeaveRace = viewModel::leaveMultiplayerRace,
                                 onEnterLiveRace = { race ->
-                                    activeDriveConfig = DriveLaunchConfig(
-                                        trackId = race.trackId,
-                                        isTournament = false,
-                                        multiplayerRace = race
-                                    )
-                                }
+                                     soundEngine.stopShowroomRev()
+                                     activeDriveConfig = DriveLaunchConfig(
+                                         trackId = race.trackId,
+                                         isTournament = false,
+                                         multiplayerRace = race
+                                     )
+                                 }
                             )
                         }
 
@@ -429,6 +443,7 @@ fun ApexMainShell(currentUserId: String) {
                                 leaderboardState = leaderboardState,
                                 top3State = top3State,
                                 onLaunchTournamentRace = {
+                                    soundEngine.stopShowroomRev()
                                     activeDriveConfig = DriveLaunchConfig(
                                         trackId = TrackCatalog.defaultCircuitTrack.id,
                                         isTournament = true

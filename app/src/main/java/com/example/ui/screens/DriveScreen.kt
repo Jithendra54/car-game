@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -110,6 +112,7 @@ import com.example.game.RaceHudSnapshot
 import com.example.game.TimeOfDayPreset
 import com.example.game.TrackWorld
 import com.example.game.VehiclePhysicsEngine
+import com.example.game.audio.CarSoundEngine
 import com.example.game.gl.Egl3TextureView
 import com.example.game.gl.NeonRaceRenderer
 import com.example.ui.theme.CarbonBorder
@@ -143,8 +146,10 @@ fun DriveScreen(
     car: GarageCar,
     initialTouchDrive: Boolean,
     graphicsSettings: GraphicsSettingsState,
+    soundEngine: CarSoundEngine,
     onSelectQuality: (GraphicsQualityPreset) -> Unit,
     onSelectTimeOfDay: (TimeOfDayPreset) -> Unit,
+    onToggleSound: (Boolean) -> Unit,
     currentUserId: String,
     remoteRacers: List<RaceTelemetry>,
     onSyncTelemetry: (MultiplayerRace, RaceHudSnapshot) -> Unit,
@@ -263,11 +268,20 @@ fun DriveScreen(
         r.raceActive = false
         for (c in 3 downTo 1) {
             countdownValue = c
+            soundEngine.onCountdownChanged(c, car.carId)
             delay(850L)
         }
         countdownValue = 0
+        soundEngine.onCountdownChanged(0, car.carId)
         r.raceActive = true
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    // Drive car audio from live RPM, gear shifts, drift, nitro, tunnel acoustics & collisions
+    LaunchedEffect(readyRenderer, hud, countdownValue, graphicsSettings.soundEnabled) {
+        if (readyRenderer != null) {
+            soundEngine.updateRaceAudio(hud, car.carId, countdownValue)
+        }
     }
 
     // Auto-submit on finish
@@ -298,8 +312,14 @@ fun DriveScreen(
     DisposableEffect(lifecycleOwner, glViewRef) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> glViewRef?.onResume()
-                Lifecycle.Event.ON_PAUSE -> glViewRef?.onPause()
+                Lifecycle.Event.ON_RESUME -> {
+                    glViewRef?.onResume()
+                    soundEngine.resume()
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    glViewRef?.onPause()
+                    soundEngine.pause()
+                }
                 else -> Unit
             }
         }
@@ -307,6 +327,7 @@ fun DriveScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             glViewRef?.onPause()
+            soundEngine.pause()
         }
     }
 
@@ -652,6 +673,38 @@ fun DriveScreen(
                                                 )
                                             }
                                         }
+                                        // 4. Sound Mute / Unmute
+                                        Surface(
+                                            color = CarbonPanel.copy(alpha = 0.8f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable {
+                                                    onToggleSound(!graphicsSettings.soundEnabled)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                .testTag("drive_sound_toggle_button")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (graphicsSettings.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                                                    contentDescription = if (graphicsSettings.soundEnabled) "Mute car audio" else "Unmute car audio",
+                                                    tint = if (graphicsSettings.soundEnabled) NeonEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Text(
+                                                    text = if (graphicsSettings.soundEnabled) "Audio: ENGINE ON" else "Audio: MUTED",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (graphicsSettings.soundEnabled) TitaniumWhite else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -760,6 +813,25 @@ fun DriveScreen(
                                         imageVector = Icons.Filled.Tune,
                                         contentDescription = "Graphics & Time of Day",
                                         tint = ChampionshipGold
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        onToggleSound(!graphicsSettings.soundEnabled)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(ObsidianAsphalt.copy(alpha = 0.75f))
+                                        .border(1.dp, CarbonBorder, CircleShape)
+                                        .testTag("drive_sound_toggle_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (graphicsSettings.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                                        contentDescription = if (graphicsSettings.soundEnabled) "Mute car audio" else "Unmute car audio",
+                                        tint = if (graphicsSettings.soundEnabled) NeonEmerald else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -1167,6 +1239,23 @@ fun DriveScreen(
                                     selected = graphicsSettings.timeOfDay == tod,
                                     onClick = { onSelectTimeOfDay(tod) },
                                     label = { Text(tod.shortLabel) }
+                                )
+                            }
+                        }
+                        Text("Engine & Race Audio", style = MaterialTheme.typography.labelLarge, color = NeonEmerald)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = graphicsSettings.soundEnabled,
+                                    onClick = { onToggleSound(true) },
+                                    label = { Text("Sound On") }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = !graphicsSettings.soundEnabled,
+                                    onClick = { onToggleSound(false) },
+                                    label = { Text("Muted") }
                                 )
                             }
                         }

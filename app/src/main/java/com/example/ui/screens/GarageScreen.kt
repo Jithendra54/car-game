@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -107,6 +110,7 @@ import com.example.game.GraphicsSettingsState
 import com.example.game.ShowroomCameraPreset
 import com.example.game.TimeOfDayPreset
 import com.example.game.TrackWorld
+import com.example.game.audio.CarSoundEngine
 import com.example.game.gl.Egl3TextureView
 import com.example.game.gl.ShowroomRenderer
 import com.example.ui.theme.CarbonBorder
@@ -137,8 +141,10 @@ fun GarageScreen(
     garageState: UiState<List<GarageCar>>,
     isHostUser: Boolean,
     graphicsSettings: GraphicsSettingsState,
+    soundEngine: CarSoundEngine,
     onSelectQuality: (GraphicsQualityPreset) -> Unit,
     onSelectTimeOfDay: (TimeOfDayPreset) -> Unit,
+    onToggleSound: (Boolean) -> Unit,
     onSelectOrUnlockCar: (String) -> Unit,
     onUpgradeStat: (GarageCar, String) -> Unit,
     onSaveTuning: (String, Double, Double, Double, Double) -> Unit,
@@ -222,6 +228,16 @@ fun GarageScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(
+                    onClick = { onToggleSound(!graphicsSettings.soundEnabled) },
+                    modifier = Modifier.size(48.dp).testTag("garage_sound_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (graphicsSettings.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                        contentDescription = if (graphicsSettings.soundEnabled) "Mute car audio" else "Unmute car audio",
+                        tint = if (graphicsSettings.soundEnabled) NeonEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(
                     onClick = { showSettingsDialog = true },
                     modifier = Modifier.size(48.dp).testTag("racer_settings_button")
@@ -361,7 +377,10 @@ fun GarageScreen(
                     rimStyle = RimStyle.entries.firstOrNull { it.name == previewRimStyle } ?: RimStyle.CARBON_AERO,
                     quality = graphicsSettings.quality,
                     cameraPreset = cameraPreset,
+                    soundEnabled = graphicsSettings.soundEnabled,
                     onSelectPreset = { cameraPreset = it },
+                    onRevEngine = { soundEngine.playShowroomRev(inspectedSpec.id) },
+                    onPauseAudio = { soundEngine.stopShowroomRev() },
                     modifier = if (compact) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
                     viewportModifier = if (compact) Modifier.weight(1f).fillMaxWidth().heightIn(min = 128.dp) else Modifier.fillMaxWidth().height(232.dp)
                 )
@@ -495,7 +514,10 @@ fun GarageScreen(
                                 RoundedCornerShape(14.dp)
                             )
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { inspectedCarId = spec.id }
+                            .clickable {
+                                inspectedCarId = spec.id
+                                soundEngine.playShowroomRev(spec.id)
+                            }
                             .testTag("car_card_${spec.id}")
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -728,6 +750,21 @@ fun GarageScreen(
                                 modifier = Modifier.testTag("tod_chip_${tod.name.lowercase()}")
                             )
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Car Engine & Race SFX", color = TitaniumWhite, style = MaterialTheme.typography.titleMedium)
+                            Text("Formula 1 engine rev, drift screech, nitro boost & impacts", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Switch(
+                            checked = graphicsSettings.soundEnabled,
+                            onCheckedChange = { onToggleSound(it) },
+                            modifier = Modifier.testTag("settings_sound_switch")
+                        )
                     }
                 }
             },
@@ -986,7 +1023,10 @@ private fun ShowroomGLView(
     rimStyle: RimStyle,
     quality: GraphicsQualityPreset,
     cameraPreset: ShowroomCameraPreset,
+    soundEnabled: Boolean,
     onSelectPreset: (ShowroomCameraPreset) -> Unit,
+    onRevEngine: () -> Unit,
+    onPauseAudio: () -> Unit,
     modifier: Modifier = Modifier,
     viewportModifier: Modifier = Modifier
         .fillMaxWidth()
@@ -1018,7 +1058,10 @@ private fun ShowroomGLView(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> glViewRef?.onResume()
-                Lifecycle.Event.ON_PAUSE -> glViewRef?.onPause()
+                Lifecycle.Event.ON_PAUSE -> {
+                    glViewRef?.onPause()
+                    onPauseAudio()
+                }
                 else -> Unit
             }
         }
@@ -1026,6 +1069,7 @@ private fun ShowroomGLView(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             glViewRef?.onPause()
+            onPauseAudio()
         }
     }
 
@@ -1076,6 +1120,41 @@ private fun ShowroomGLView(
                         text = "360° PBR",
                         style = MaterialTheme.typography.labelSmall,
                         color = TitaniumWhite
+                    )
+                }
+            }
+            Surface(
+                color = ObsidianAsphalt.copy(alpha = 0.78f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .border(
+                        1.dp,
+                        if (soundEnabled) ElectricCyan.copy(alpha = 0.75f) else CarbonBorder,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = soundEnabled) { onRevEngine() }
+                    .testTag("showroom_rev_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                        contentDescription = "Rev car engine",
+                        tint = if (soundEnabled) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (soundEnabled) "REV ENGINE" else "MUTED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (soundEnabled) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

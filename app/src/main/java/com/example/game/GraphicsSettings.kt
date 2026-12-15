@@ -1,6 +1,7 @@
 package com.example.game
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -281,7 +282,8 @@ enum class ShowroomCameraPreset(
 
 data class GraphicsSettingsState(
     val quality: GraphicsQualityPreset = GraphicsQualityPreset.HIGH,
-    val timeOfDay: TimeOfDayPreset = TimeOfDayPreset.LIVE_CYCLE
+    val timeOfDay: TimeOfDayPreset = TimeOfDayPreset.LIVE_CYCLE,
+    val soundEnabled: Boolean = true
 )
 
 private val Context.graphicsDataStore by preferencesDataStore(name = "apex_graphics_settings")
@@ -289,13 +291,15 @@ private val Context.graphicsDataStore by preferencesDataStore(name = "apex_graph
 class GraphicsPreferencesRepository(private val context: Context) {
     private val keyQuality = stringPreferencesKey("graphics_quality")
     private val keyTimeOfDay = stringPreferencesKey("time_of_day")
+    private val keySoundEnabled = booleanPreferencesKey("sound_enabled")
 
     val settingsFlow: Flow<GraphicsSettingsState> = context.graphicsDataStore.data
         .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
         .map { prefs ->
             GraphicsSettingsState(
                 quality = GraphicsQualityPreset.fromName(prefs[keyQuality]),
-                timeOfDay = TimeOfDayPreset.fromName(prefs[keyTimeOfDay])
+                timeOfDay = TimeOfDayPreset.fromName(prefs[keyTimeOfDay]),
+                soundEnabled = prefs[keySoundEnabled] ?: true
             )
         }
 
@@ -308,6 +312,12 @@ class GraphicsPreferencesRepository(private val context: Context) {
     suspend fun setTimeOfDay(timeOfDay: TimeOfDayPreset) {
         context.graphicsDataStore.edit { prefs ->
             prefs[keyTimeOfDay] = timeOfDay.name
+        }
+    }
+
+    suspend fun setSoundEnabled(enabled: Boolean) {
+        context.graphicsDataStore.edit { prefs ->
+            prefs[keySoundEnabled] = enabled
         }
     }
 }
