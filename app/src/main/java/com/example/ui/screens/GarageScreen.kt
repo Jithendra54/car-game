@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
@@ -150,8 +149,7 @@ fun GarageScreen(
     onSaveTuning: (String, Double, Double, Double, Double) -> Unit,
     onSaveVisuals: (String, String, String, String) -> Unit,
     onUpdateSettings: (String, Boolean) -> Unit,
-    onLaunchStreetRace: (String) -> Unit,
-    onSignOut: () -> Unit
+    onLaunchStreetRace: (String) -> Unit
 ) {
     val profile = (profileState as? UiState.Success)?.data
     val ownedCars = (garageState as? UiState.Success)?.data.orEmpty()
@@ -243,12 +241,6 @@ fun GarageScreen(
                     modifier = Modifier.size(48.dp).testTag("racer_settings_button")
                 ) {
                     Icon(Icons.Filled.Tune, contentDescription = "Racer settings", tint = ElectricCyan)
-                }
-                IconButton(
-                    onClick = onSignOut,
-                    modifier = Modifier.size(48.dp).testTag("sign_out_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Sign out", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
