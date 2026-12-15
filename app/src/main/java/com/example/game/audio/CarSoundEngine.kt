@@ -6,8 +6,10 @@ import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.media.SoundPool
 import android.os.Build
+import android.os.SystemClock
 import com.example.R
 import com.example.game.RaceHudSnapshot
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Real-time automotive sound engine built on the uploaded Formula 1 engine sample (`car_engine_f1_rev.mp3`
@@ -36,8 +38,8 @@ class CarSoundEngine(context: Context) {
     private var countdownGoSoundId = 0
     private var impactThudSoundId = 0
 
-    private val loadedIds = mutableSetOf<Int>()
-    private var released = false
+    private val loadedIds = ConcurrentHashMap.newKeySet<Int>()
+    @Volatile private var released = false
 
     private var engineStreamId = 0
     private var tunnelEchoStreamId = 0
@@ -158,7 +160,7 @@ class CarSoundEngine(context: Context) {
             return
         }
 
-        val nowMs = System.currentTimeMillis()
+        val nowMs = SystemClock.elapsedRealtime()
         if (nowMs - lastAudioUpdateMs < 24L) return
         lastAudioUpdateMs = nowMs
 
