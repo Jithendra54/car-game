@@ -1,6 +1,6 @@
 # Apex Neon — 3D Street Racing for Android
 
-[![Android APK Release](https://img.shields.io/badge/Download-Android%20APK-00F0FF?style=for-the-badge&logo=android&logoColor=0A0D16)](releases/apex-neon-android.apk?raw=true)
+[![Android APK Release](https://img.shields.io/badge/Download-Android%20APK-00F0FF?style=for-the-badge&logo=android&logoColor=0A0D16)](https://github.com/Jithendra54/car-game/releases/latest/download/apex-neon-android.apk)
 ![Android Min SDK](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-00E676?style=for-the-badge)
 ![OpenGL ES 3.0](https://img.shields.io/badge/OpenGL%20ES-3.0%20PBR-FF2A85?style=for-the-badge)
 ![Kotlin Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-FFB800?style=for-the-badge)
@@ -24,12 +24,12 @@
 ## 📲 Download & Install (Android APK)
 
 > **Direct APK Install Link:**
-> **[Download `apex-neon-android.apk`](releases/apex-neon-android.apk?raw=true)**
+> **[Download `apex-neon-android.apk`](https://github.com/Jithendra54/car-game/releases/latest/download/apex-neon-android.apk)**
 
-*Also rebuilt automatically by the [GitHub Actions release workflow](.github/workflows/release-apk.yml) under the repository's **Releases** tab on every push to `main`/`master` or `v*` tag.*
+*Also rebuilt automatically by the [GitHub Actions release workflow](.github/workflows/release-apk.yml) as a versioned APK on the repository's **Releases** page.*
 
 ### How to Install on Your Android Device
-1. Open the **[Direct APK Download Link](releases/apex-neon-android.apk?raw=true)** on your Android phone or tablet (Android 7.0+ with OpenGL ES 3.0 support).
+1. Open the **[Direct APK Download Link](https://github.com/Jithendra54/car-game/releases/latest/download/apex-neon-android.apk)** on your Android phone or tablet (Android 7.0+ with OpenGL ES 3.0 support).
 2. Download **`apex-neon-android.apk`**.
 3. Open the downloaded `.apk` file from your browser or **Files** app.
 4. If prompted, tap **Settings** and allow **Install unknown apps** for your browser/file manager.
