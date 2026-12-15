@@ -115,7 +115,7 @@ Each unlockable car uses its own bespoke 3D marquee-inspired body silhouette, ca
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/) and register an Android app with package name **`com.aistudio.apexneon.vrtxqz`**.
 2. Add your SHA-1 / SHA-256 signing fingerprints (for the included debug keystore, decode `debug.keystore.base64` -> `debug.keystore` and inspect with `keytool -list -v -keystore debug.keystore -storepass android`).
 3. Download **`google-services.json`** and place it at `app/google-services.json` (replacing the existing file if using your own Firebase project).
-4. In Firebase Console → Authentication → Sign-in method, enable **Anonymous**. The game creates a guest account automatically; no Google sign-in is shown or required.
+4. In Firebase Console → Authentication → Sign-in method, enable **Anonymous**. The game creates a guest account automatically; no Google sign-in is shown or required. Guest sessions remain signed in on this device; the in-game sign-out control has been removed.
 5. Deploy the security rules included at the repository root:
    ```bash
    firebase deploy --only firestore:rules
