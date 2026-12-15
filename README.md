@@ -23,8 +23,13 @@
 
 ## 📲 Download & Install (Android APK)
 
-> **Direct APK Install Link:**
-> **[Download `apex-neon-android.apk`](https://github.com/Jithendra54/car-game/releases/latest/download/apex-neon-android.apk)**
+### Latest Stable Release: v1.0.0
+
+| Release | Tag | APK Download |
+| :--- | :--- | :--- |
+| **Apex Neon v1.0.0** | [`v1.0.0`](https://github.com/Jithendra54/car-game/releases/tag/v1.0.0) | **[Download v1.0.0 APK](https://github.com/Jithendra54/car-game/releases/download/v1.0.0/apex-neon-android.apk)** |
+
+> **Always download the latest version:** [Download latest APK](https://github.com/Jithendra54/car-game/releases/latest/download/apex-neon-android.apk) · [View all releases](https://github.com/Jithendra54/car-game/releases)
 
 *Also rebuilt automatically by the [GitHub Actions release workflow](.github/workflows/release-apk.yml) as a versioned APK on the repository's **Releases** page.*
 
