@@ -424,9 +424,6 @@ fun ApexMainShell(currentUserId: String) {
                                         trackId = trackId,
                                         isTournament = false
                                     )
-                                },
-                                onSignOut = {
-                                    Firebase.auth.signOut()
                                 }
                             )
                         }
